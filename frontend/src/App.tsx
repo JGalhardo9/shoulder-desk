@@ -5,6 +5,8 @@ import { useUsuario } from "@/auth/UsuarioContexto";
 import { Carregando, ErroCarregar } from "@/components/Pagina";
 import { AppLayout } from "@/layout/AppLayout";
 import { CadastroSimples } from "@/pages/cadastros/CadastroSimples";
+import { ListaChamados } from "@/pages/chamados/ListaChamados";
+import { TelaChamado } from "@/pages/chamados/TelaChamado";
 import { Dashboard } from "@/pages/Dashboard";
 import { EmConstrucao, NaoEncontrado, SemPermissao } from "@/pages/EmConstrucao";
 
@@ -39,9 +41,9 @@ export function App() {
           <Route index element={<Inicio />} />
 
           {/* Chamados */}
-          <Route path="chamados" element={<EmConstrucao titulo="Lista de chamados" parte="parte 7" />} />
+          <Route path="chamados" element={<ListaChamados />} />
           <Route path="chamados/novo" element={<EmConstrucao titulo="Abrir chamado" parte="parte 8" />} />
-          <Route path="chamados/:id" element={<EmConstrucao titulo="Chamado" parte="parte 7" />} />
+          <Route path="chamados/:id" element={<TelaChamado />} />
           <Route path="agenda" element={<SoOperador><EmConstrucao titulo="Agenda" parte="parte 12" /></SoOperador>} />
 
           {/* Cadastros com campos próprios */}

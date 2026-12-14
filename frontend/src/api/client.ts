@@ -72,3 +72,41 @@ export async function api<T>(caminho: string, opcoes: Opcoes = {}): Promise<T> {
   if (!resposta.ok) throw new ErroApi(resposta.status, mensagemDeErro(resposta.status, corpo));
   return corpo as T;
 }
+
+/** Envia um arquivo (multipart). Usado nos anexos. */
+export async function enviarArquivo<T>(caminho: string, arquivo: File, campos: Record<string, string> = {}): Promise<T> {
+  const dados = new FormData();
+  dados.append("arquivo", arquivo);
+  for (const [k, v] of Object.entries(campos)) dados.append(k, v);
+  let resposta: Response;
+  try {
+    resposta = await fetch(`/api${caminho}`, {
+      method: "POST",
+      headers: { "X-Usuario-Id": usuarioIdAtual() },
+      body: dados,
+    });
+  } catch {
+    throw new ErroApi(0, "Não foi possível conectar à API.");
+  }
+  const corpo: unknown = await resposta.json().catch(() => null);
+  if (!resposta.ok) throw new ErroApi(resposta.status, mensagemDeErro(resposta.status, corpo));
+  return corpo as T;
+}
+
+/**
+ * Baixa um anexo. Não dá para usar um link simples porque a API exige o
+ * cabeçalho do usuário: busca o arquivo e entrega ao navegador como download.
+ */
+export async function baixarAnexo(id: number, nome: string): Promise<void> {
+  const resposta = await fetch(`/api/anexos/${id}`, { headers: { "X-Usuario-Id": usuarioIdAtual() } });
+  if (!resposta.ok) {
+    const corpo: unknown = await resposta.json().catch(() => null);
+    throw new ErroApi(resposta.status, mensagemDeErro(resposta.status, corpo));
+  }
+  const url = URL.createObjectURL(await resposta.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nome;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

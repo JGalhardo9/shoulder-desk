@@ -1,0 +1,78 @@
+import { IconChevronDown } from "@tabler/icons-react";
+import { useId, type ComponentProps } from "react";
+
+import { cn } from "@/ui/cn";
+
+const BASE =
+  "w-full rounded-xl border border-borda bg-superficie text-sm outline-none transition-[border-color,box-shadow] duration-200 " +
+  "focus:border-marca-500/70 focus:shadow-[0_0_0_4px_rgb(109_93_252/0.15)] disabled:opacity-50";
+
+function Rotulo({ id, texto, obrigatorio }: { id: string; texto?: string; obrigatorio?: boolean }) {
+  if (!texto) return null;
+  return (
+    <label htmlFor={id} className="text-xs font-medium text-suave">
+      {texto}
+      {obrigatorio && <span className="ml-0.5 text-marca-400">*</span>}
+    </label>
+  );
+}
+
+export interface Opcao {
+  valor: string | number;
+  rotulo: string;
+}
+
+/**
+ * Lista de escolha. Usa o <select> nativo de propósito: funciona com teclado,
+ * leitor de tela e celular sem esforço; só o visual é nosso.
+ */
+export function Selecao({
+  rotulo,
+  opcoes,
+  vazio,
+  className,
+  ...resto
+}: Omit<ComponentProps<"select">, "children"> & { rotulo?: string; opcoes: Opcao[]; vazio?: string }) {
+  const id = useId();
+  return (
+    <div className={cn("flex flex-col gap-1.5", className)}>
+      <Rotulo id={id} texto={rotulo} obrigatorio={resto.required} />
+      <div className="relative">
+        <select id={id} className={cn(BASE, "h-10 cursor-pointer appearance-none pr-9 pl-3")} {...resto}>
+          {vazio !== undefined && <option value="">{vazio}</option>}
+          {opcoes.map((o) => (
+            <option key={o.valor} value={o.valor}>
+              {o.rotulo}
+            </option>
+          ))}
+        </select>
+        <IconChevronDown size={15} className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-suave" />
+      </div>
+    </div>
+  );
+}
+
+export function AreaTexto({
+  rotulo,
+  className,
+  ...resto
+}: ComponentProps<"textarea"> & { rotulo?: string }) {
+  const id = useId();
+  return (
+    <div className={cn("flex flex-col gap-1.5", className)}>
+      <Rotulo id={id} texto={rotulo} obrigatorio={resto.required} />
+      <textarea id={id} className={cn(BASE, "min-h-24 resize-y px-3 py-2.5 leading-relaxed placeholder:text-suave/70")} {...resto} />
+    </div>
+  );
+}
+
+/** Campo simples sem ícone (número, data e hora…), no mesmo visual. */
+export function Entrada({ rotulo, className, ...resto }: ComponentProps<"input"> & { rotulo?: string }) {
+  const id = useId();
+  return (
+    <div className={cn("flex flex-col gap-1.5", className)}>
+      <Rotulo id={id} texto={rotulo} obrigatorio={resto.required} />
+      <input id={id} className={cn(BASE, "h-10 px-3 [color-scheme:inherit] placeholder:text-suave/70")} {...resto} />
+    </div>
+  );
+}
