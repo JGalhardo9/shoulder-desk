@@ -32,9 +32,9 @@ const OUTRO = "outro" as const;
 type Escolha = number | typeof OUTRO | null;
 
 const NIVEIS = [
-  { valor: 1, rotulo: "1 · Baixo(a)" },
-  { valor: 2, rotulo: "2 · Médio(a)" },
-  { valor: 3, rotulo: "3 · Alto(a)" },
+  { valor: 1, rotulo: "Baixa" },
+  { valor: 2, rotulo: "Média" },
+  { valor: 3, rotulo: "Alta" },
 ];
 
 const num = (v: string) => (v ? Number(v) : undefined);
@@ -216,7 +216,6 @@ export function NovoChamado() {
   // só operador
   const [solicitanteId, setSolicitanteId] = useState("");
   const [canalId, setCanalId] = useState("");
-  const [impacto, setImpacto] = useState("");
   const [urgencia, setUrgencia] = useState("");
   const [manual, setManual] = useState(false);
   const [classe, setClasse] = useState({ grupo: "", ocorrencia: "", categoria: "", sub: "", tipo: "" });
@@ -234,8 +233,8 @@ export function NovoChamado() {
   const item = typeof escolha === "number" ? catalogo.data?.find((i) => i.id === escolha) : undefined;
   const escolheu = escolha !== null;
 
-  // prévia: informado pelo operador > catálogo > baixa
-  const imp = Number(impacto) || item?.impacto || 1;
+  // prévia: urgência informada pelo operador > catálogo > baixa
+  const imp = item?.impacto || 1; // impacto não é escolhido na tela: vem do catálogo
   const urg = Number(urgencia) || item?.urgencia || 1;
   const prioridade = matriz.data?.find((m) => m.impacto === imp && m.urgencia === urg)?.prioridade;
   const grupoDestino = (manual && grupos.data?.find((g) => String(g.id) === classe.grupo)?.nome) || item?.grupo.nome;
@@ -257,7 +256,6 @@ export function NovoChamado() {
         ...(ehOperador && {
           solicitante_id: num(solicitanteId),
           canal_id: num(canalId),
-          impacto: num(impacto),
           urgencia: num(urgencia),
           ...(manual && {
             grupo_id: num(classe.grupo),
@@ -369,8 +367,7 @@ export function NovoChamado() {
                           opcoes={(usuarios.data ?? []).filter((u) => u.id !== usuario?.id).map((u) => ({ valor: u.id, rotulo: u.nome }))}
                         />
                         <Selecao rotulo="Canal" vazio="Internamente (padrão)" value={canalId} onChange={(e) => setCanalId(e.currentTarget.value)} opcoes={(canais.data ?? []).map((c) => ({ valor: c.id, rotulo: c.nome }))} />
-                        <Selecao rotulo="Impacto" vazio={item ? `Do catálogo (${item.impacto})` : "Baixo (padrão)"} value={impacto} onChange={(e) => setImpacto(e.currentTarget.value)} opcoes={NIVEIS} />
-                        <Selecao rotulo="Urgência" vazio={item ? `Do catálogo (${item.urgencia})` : "Baixa (padrão)"} value={urgencia} onChange={(e) => setUrgencia(e.currentTarget.value)} opcoes={NIVEIS} />
+                        <Selecao rotulo="Urgência" vazio={item ? `Do catálogo (${NIVEIS[item.urgencia - 1].rotulo})` : "Baixa (padrão)"} value={urgencia} onChange={(e) => setUrgencia(e.currentTarget.value)} opcoes={NIVEIS} />
                       </div>
                       <div>
                         <button type="button" aria-expanded={manual} onClick={() => setManual((m) => !m)} className="flex items-center gap-1.5 text-xs font-medium text-suave hover:text-texto">

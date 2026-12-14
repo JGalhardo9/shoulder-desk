@@ -20,9 +20,9 @@ import { MOLA_VIVA } from "@/ui/movimento";
 import { Selecao } from "@/ui/Selecao";
 
 const NIVEIS = [
-  { valor: 1, rotulo: "1 · Baixo(a)" },
-  { valor: 2, rotulo: "2 · Médio(a)" },
-  { valor: 3, rotulo: "3 · Alto(a)" },
+  { valor: 1, rotulo: "Baixa" },
+  { valor: 2, rotulo: "Média" },
+  { valor: 3, rotulo: "Alta" },
 ];
 
 /** Linha "rótulo: valor". Sem valor, a linha nem aparece (menos ruído). */
@@ -57,7 +57,6 @@ function ModalClassificacao({ chamado, aberto, aoFechar }: { chamado: ChamadoDet
     categoria_id: chamado.categoria?.id ?? null,
     sub_categoria_id: chamado.sub_categoria?.id ?? null,
     tipo_id: chamado.tipo?.id ?? null,
-    impacto: chamado.impacto,
     urgencia: chamado.urgencia,
   });
   const [f, setF] = useState(inicial);
@@ -73,7 +72,7 @@ function ModalClassificacao({ chamado, aberto, aoFechar }: { chamado: ChamadoDet
   const tipos = useCadastroAtivo("tipos", aberto);
   const subs = useSubCategorias(f.categoria_id);
   const matriz = useMatriz();
-  const prioridade = matriz.data?.find((m) => m.impacto === f.impacto && m.urgencia === f.urgencia)?.prioridade;
+  const prioridade = matriz.data?.find((m) => m.impacto === chamado.impacto && m.urgencia === f.urgencia)?.prioridade;
 
   const salvar = useMutation({
     mutationFn: () => api<ChamadoDetalhe>(`/chamados/${chamado.id}`, { metodo: "PATCH", corpo: f }),
@@ -102,10 +101,9 @@ function ModalClassificacao({ chamado, aberto, aoFechar }: { chamado: ChamadoDet
           <Selecao rotulo="Tipo" vazio="—" value={f.tipo_id ?? ""} onChange={(e) => setF({ ...f, tipo_id: id(e.currentTarget.value) })} opcoes={(tipos.data ?? []).map((x) => ({ valor: x.id, rotulo: x.nome }))} />
           <Selecao rotulo="Categoria" vazio="—" value={f.categoria_id ?? ""} onChange={(e) => setF({ ...f, categoria_id: id(e.currentTarget.value), sub_categoria_id: null })} opcoes={(categorias.data ?? []).map((x) => ({ valor: x.id, rotulo: x.nome }))} />
           <Selecao rotulo="Sub-categoria" vazio={f.categoria_id ? "—" : "Escolha a categoria"} disabled={!f.categoria_id} value={f.sub_categoria_id ?? ""} onChange={(e) => setF({ ...f, sub_categoria_id: id(e.currentTarget.value) })} opcoes={(subs.data ?? []).map((x) => ({ valor: x.id, rotulo: x.nome }))} />
-          <Selecao rotulo="Impacto" value={f.impacto} onChange={(e) => setF({ ...f, impacto: Number(e.currentTarget.value) })} opcoes={NIVEIS} />
           <Selecao rotulo="Urgência" value={f.urgencia} onChange={(e) => setF({ ...f, urgencia: Number(e.currentTarget.value) })} opcoes={NIVEIS} />
         </div>
-        {/* prévia da prioridade: muda na hora quando impacto/urgência mudam */}
+        {/* prévia da prioridade: muda na hora quando a urgência muda */}
         <div className="flex items-center justify-between rounded-xl bg-superficie-2 px-3 py-2.5 text-sm">
           <span className="text-suave">Prioridade resultante</span>
           <AnimatePresence mode="wait" initial={false}>
@@ -210,7 +208,7 @@ export function PainelLateral({ chamado }: { chamado: ChamadoDetalhe }) {
             <Linha rotulo="Categoria">{chamado.categoria?.nome}</Linha>
             <Linha rotulo="Sub-categoria">{chamado.sub_categoria?.nome}</Linha>
             <Linha rotulo="Tipo">{chamado.tipo?.nome}</Linha>
-            <Linha rotulo="Impacto × urgência">{`${chamado.impacto} × ${chamado.urgencia}`}</Linha>
+            <Linha rotulo="Urgência">{NIVEIS[chamado.urgencia - 1]?.rotulo}</Linha>
           </dl>
         ) : (
           <p className="text-sm text-suave">
