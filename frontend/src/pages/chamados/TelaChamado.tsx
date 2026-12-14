@@ -7,11 +7,11 @@ import { Link, useParams } from "react-router";
 import { api, ErroApi } from "@/api/client";
 import type { ChamadoDetalhe } from "@/api/tipos";
 import { useUsuario } from "@/auth/UsuarioContexto";
-import { Bloco, ErroCarregar, Pagina } from "@/components/Pagina";
+import { ErroCarregar } from "@/components/Pagina";
 import { AnexosChamado, Comentarios, LogDoChamado } from "@/pages/chamados/AbasInternas";
-import { Historico } from "@/pages/chamados/Historico";
+import { Conversa } from "@/pages/chamados/Conversa";
 import { NovaInteracao } from "@/pages/chamados/NovaInteracao";
-import { PainelLateral } from "@/pages/chamados/PainelLateral";
+import { BotaoAssumir, PainelLateral } from "@/pages/chamados/PainelLateral";
 import { Codigo, SeloPrioridade, SeloStatus } from "@/pages/chamados/visual";
 import { NaoEncontrado } from "@/pages/EmConstrucao";
 import { Abas } from "@/ui/Abas";
@@ -65,41 +65,51 @@ function Conteudo({ chamado }: { chamado: ChamadoDetalhe }) {
   const [aba, setAba] = useState<AbaChamado>("interacoes");
 
   const abas = [
-    { valor: "interacoes" as const, rotulo: "Interações", total: chamado.interacoes.length },
-    ...(ehOperador ? [{ valor: "comentarios" as const, rotulo: "Comentários", total: chamado.comentarios.length }] : []),
-    { valor: "anexos" as const, rotulo: "Anexos", total: chamado.anexos.length },
-    ...(ehOperador ? [{ valor: "log" as const, rotulo: "Log" }] : []),
+    { valor: "interacoes" as const, rotulo: "Conversa", total: chamado.interacoes.length },
+    { valor: "anexos" as const, rotulo: "Arquivos", total: chamado.anexos.length },
+    ...(ehOperador
+      ? [
+          { valor: "comentarios" as const, rotulo: "Comentários da equipe", total: chamado.comentarios.length },
+          { valor: "log" as const, rotulo: "Histórico de alterações" },
+        ]
+      : []),
   ];
 
   return (
-    <Pagina
-      titulo={chamado.assunto}
-      descricao={
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Link to="/chamados" className="inline-flex items-center gap-1 text-suave transition-colors hover:text-texto">
-            <IconArrowLeft size={14} /> Chamados
-          </Link>
-          <button
-            type="button"
-            title="Copiar o código"
-            onClick={() => {
-              navigator.clipboard?.writeText(chamado.codigo);
-              avisar({ tipo: "info", mensagem: `Código ${chamado.codigo} copiado.` });
-            }}
-            className="group inline-flex items-center gap-1"
-          >
-            <Codigo codigo={chamado.codigo} />
-            <IconCopy size={12} className="text-suave opacity-0 transition-opacity group-hover:opacity-100" />
-          </button>
-          <SeloStatus status={chamado.status} />
-          <SeloPrioridade prioridade={chamado.prioridade} />
-        </span>
-      }
-    >
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <Bloco className="flex min-w-0 flex-col gap-5">
+    <div className="flex flex-col gap-6">
+      {/* topo: o essencial do chamado numa olhada */}
+      <motion.header initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: { duration: DURACAO.entrada, ease: EASE_SAIDA } }}>
+        <Link to="/chamados" className="inline-flex items-center gap-1 text-sm text-suave transition-colors hover:text-texto">
+          <IconArrowLeft size={15} /> Chamados
+        </Link>
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-semibold tracking-tight break-words sm:text-[26px]">{chamado.assunto}</h1>
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+              <SeloStatus status={chamado.status} className="px-2.5 py-1 text-xs" />
+              <SeloPrioridade prioridade={chamado.prioridade} />
+              <span className="text-borda-forte" aria-hidden>|</span>
+              <button
+                type="button"
+                title="Copiar o código"
+                onClick={() => {
+                  navigator.clipboard?.writeText(chamado.codigo);
+                  avisar({ tipo: "info", mensagem: `Código ${chamado.codigo} copiado.` });
+                }}
+                className="group inline-flex items-center gap-1"
+              >
+                <Codigo codigo={chamado.codigo} />
+                <IconCopy size={12} className="text-suave opacity-0 transition-opacity group-hover:opacity-100" />
+              </button>
+            </div>
+          </div>
+          <BotaoAssumir chamado={chamado} />
+        </div>
+      </motion.header>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex min-w-0 flex-col gap-5">
           <Abas rotulo="Seções do chamado" abas={abas} valor={aba} aoMudar={setAba} />
-          {/* troca de aba: a seção antiga sai rápido, a nova entra assentando */}
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={aba}
@@ -110,8 +120,8 @@ function Conteudo({ chamado }: { chamado: ChamadoDetalhe }) {
             >
               {aba === "interacoes" && (
                 <>
+                  <Conversa chamado={chamado} />
                   <NovaInteracao chamado={chamado} />
-                  <Historico chamado={chamado} />
                 </>
               )}
               {aba === "comentarios" && <Comentarios chamado={chamado} />}
@@ -119,13 +129,17 @@ function Conteudo({ chamado }: { chamado: ChamadoDetalhe }) {
               {aba === "log" && <LogDoChamado chamado={chamado} />}
             </motion.div>
           </AnimatePresence>
-        </Bloco>
+        </div>
 
         {/* painel fixo ao rolar em telas grandes */}
-        <Bloco className="lg:sticky lg:top-20">
+        <motion.aside
+          className="lg:sticky lg:top-20"
+          initial={{ opacity: 0, x: 12 }}
+          animate={{ opacity: 1, x: 0, transition: { duration: DURACAO.entrada, ease: EASE_SAIDA, delay: 0.08 } }}
+        >
           <PainelLateral chamado={chamado} />
-        </Bloco>
+        </motion.aside>
       </div>
-    </Pagina>
+    </div>
   );
 }

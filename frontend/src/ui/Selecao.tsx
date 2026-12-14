@@ -30,15 +30,25 @@ export function Selecao({
   rotulo,
   opcoes,
   vazio,
+  compacto,
   className,
   ...resto
-}: Omit<ComponentProps<"select">, "children"> & { rotulo?: string; opcoes: Opcao[]; vazio?: string }) {
+}: Omit<ComponentProps<"select">, "children"> & { rotulo?: string; opcoes: Opcao[]; vazio?: string; compacto?: boolean }) {
   const id = useId();
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       <Rotulo id={id} texto={rotulo} obrigatorio={resto.required} />
       <div className="relative">
-        <select id={id} className={cn(BASE, "h-10 cursor-pointer appearance-none pr-9 pl-3")} {...resto}>
+        <select
+          id={id}
+          className={cn(
+            BASE,
+            "cursor-pointer appearance-none",
+            // compacto: para barras de ferramentas (sem moldura até receber foco)
+            compacto ? "h-8 rounded-lg border-transparent bg-superficie-2 pr-8 pl-2.5 text-xs font-medium hover:border-borda" : "h-10 pr-9 pl-3",
+          )}
+          {...resto}
+        >
           {vazio !== undefined && <option value="">{vazio}</option>}
           {opcoes.map((o) => (
             <option key={o.valor} value={o.valor}>
@@ -46,7 +56,7 @@ export function Selecao({
             </option>
           ))}
         </select>
-        <IconChevronDown size={15} className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-suave" />
+        <IconChevronDown size={compacto ? 13 : 15} className={cn("pointer-events-none absolute top-1/2 -translate-y-1/2 text-suave", compacto ? "right-2.5" : "right-3")} />
       </div>
     </div>
   );

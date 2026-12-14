@@ -5,11 +5,12 @@ import { useState, type FormEvent, type ReactNode } from "react";
 
 import { api } from "@/api/client";
 import { useCadastroAtivo, useMatriz, useSubCategorias } from "@/api/opcoes";
+import { Avatar } from "@/layout/MenuUsuario";
 import type { ChamadoDetalhe } from "@/api/tipos";
 import { useUsuario } from "@/auth/UsuarioContexto";
 import { Cartao } from "@/components/Pagina";
 import { useAtualizarChamado } from "@/pages/chamados/comum";
-import { SeloPrioridade, SeloStatus } from "@/pages/chamados/visual";
+import { SeloPrioridade } from "@/pages/chamados/visual";
 import { useAvisos } from "@/ui/Avisos";
 import { Botao, BotaoIcone } from "@/ui/Botao";
 import { Campo } from "@/ui/Campo";
@@ -24,24 +25,26 @@ const NIVEIS = [
   { valor: 3, rotulo: "3 · Alto(a)" },
 ];
 
+/** Linha "rótulo: valor". Sem valor, a linha nem aparece (menos ruído). */
 function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
+  if (children === null || children === undefined || children === false || children === "") return null;
   return (
-    <div className="grid grid-cols-[110px_1fr] items-baseline gap-3 py-1.5 text-sm">
-      <dt className="text-xs text-suave">{rotulo}</dt>
-      <dd className="min-w-0 break-words">{children ?? <span className="text-suave">—</span>}</dd>
+    <div className="flex items-baseline justify-between gap-4 py-1 text-sm">
+      <dt className="shrink-0 text-suave">{rotulo}</dt>
+      <dd className="min-w-0 text-right break-words">{children}</dd>
     </div>
   );
 }
 
 function Secao({ titulo, acao, children }: { titulo: string; acao?: ReactNode; children: ReactNode }) {
   return (
-    <Cartao className="p-4">
-      <div className="mb-1 flex items-center justify-between">
-        <h3 className="text-xs font-semibold tracking-wider text-suave uppercase">{titulo}</h3>
+    <section className="px-5 py-4">
+      <div className="mb-1.5 flex min-h-7 items-center justify-between">
+        <h3 className="text-[11px] font-semibold tracking-wider text-suave uppercase">{titulo}</h3>
         {acao}
       </div>
-      <dl>{children}</dl>
-    </Cartao>
+      {children}
+    </section>
   );
 }
 
@@ -126,14 +129,11 @@ function ModalClassificacao({ chamado, aberto, aoFechar }: { chamado: ChamadoDet
   );
 }
 
-export function PainelLateral({ chamado }: { chamado: ChamadoDetalhe }) {
+/** "Assumir": o operador pega o chamado para si (fica no topo da tela). */
+export function BotaoAssumir({ chamado }: { chamado: ChamadoDetalhe }) {
   const { usuario, ehOperador } = useUsuario();
   const avisar = useAvisos();
   const atualizar = useAtualizarChamado(chamado.id);
-  const [classificando, setClassificando] = useState(false);
-  const encerrado = chamado.status.situacao === "F" || chamado.status.situacao === "C";
-  const meu = chamado.operador?.id === usuario?.id;
-
   const assumir = useMutation({
     mutationFn: () => api(`/chamados/${chamado.id}/assumir`, { metodo: "POST" }),
     onSuccess: async () => {
@@ -142,92 +142,107 @@ export function PainelLateral({ chamado }: { chamado: ChamadoDetalhe }) {
     },
     onError: (e) => avisar({ tipo: "erro", titulo: "Não foi possível assumir", mensagem: e.message }),
   });
+  const encerrado = chamado.status.situacao === "F" || chamado.status.situacao === "C";
+  if (!ehOperador || encerrado || chamado.operador?.id === usuario?.id) return null;
+  return (
+    <Botao tamanho="sm" icone={<IconHandGrab size={15} />} carregando={assumir.isPending} onClick={() => assumir.mutate()}>
+      Assumir
+    </Botao>
+  );
+}
+
+/**
+ * Detalhes do chamado num cartão só. Status e prioridade já estão no topo,
+ * então não se repetem aqui; campos vazios não aparecem.
+ */
+export function PainelLateral({ chamado }: { chamado: ChamadoDetalhe }) {
+  const { usuario, ehOperador } = useUsuario();
+  const [classificando, setClassificando] = useState(false);
+  const meu = chamado.operador?.id === usuario?.id;
+  const classificado = chamado.tipo_ocorrencia || chamado.categoria || chamado.sub_categoria || chamado.tipo;
 
   return (
-    <div className="flex flex-col gap-4">
-      <Secao titulo="Atendimento">
-        <Linha rotulo="Status">
-          <SeloStatus status={chamado.status} />
-        </Linha>
-        <Linha rotulo="Prioridade">
-          <SeloPrioridade prioridade={chamado.prioridade} />
-          <span className="ml-2 text-xs text-suave">
-            I{chamado.impacto} × U{chamado.urgencia}
-          </span>
-        </Linha>
-        <Linha rotulo="Grupo">{chamado.grupo?.nome}</Linha>
-        <Linha rotulo="Operador">
-          {chamado.operador ? (
-            <span className={meu ? "font-medium text-marca-600 dark:text-marca-300" : ""}>
-              {chamado.operador.nome}
-              {meu && " (você)"}
-            </span>
-          ) : (
-            <span className="text-amber-600 dark:text-amber-400">Na fila</span>
-          )}
-        </Linha>
-        {ehOperador && !encerrado && !meu && (
-          <Botao
-            className="mt-2 w-full"
-            tamanho="sm"
-            variante="secundario"
-            icone={<IconHandGrab size={15} />}
-            carregando={assumir.isPending}
-            onClick={() => assumir.mutate()}
-          >
-            Assumir chamado
-          </Botao>
-        )}
-        {chamado.terceiro && <Linha rotulo="Terceiro">{chamado.terceiro.nome}</Linha>}
-        {chamado.causa && <Linha rotulo="Causa">{chamado.causa.nome}</Linha>}
+    <Cartao className="divide-y divide-borda">
+      <Secao titulo="Quem atende">
+        <dl>
+          <Linha rotulo="Responsável">
+            {chamado.operador ? (
+              <span className={meu ? "font-medium text-marca-600 dark:text-marca-300" : "font-medium"}>
+                {meu ? "Você" : chamado.operador.nome}
+              </span>
+            ) : (
+              <span className="text-amber-600 dark:text-amber-400">Ninguém ainda (na fila)</span>
+            )}
+          </Linha>
+          <Linha rotulo="Equipe">{chamado.grupo?.nome ?? <span className="text-suave">Sem equipe</span>}</Linha>
+          <Linha rotulo="Terceiro">{chamado.terceiro?.nome}</Linha>
+          <Linha rotulo="Causa">{chamado.causa?.nome}</Linha>
+        </dl>
       </Secao>
 
       <Secao titulo="Solicitante">
-        <Linha rotulo="Nome">{chamado.solicitante.nome}</Linha>
-        <Linha rotulo="Unidade">{chamado.unidade && `${chamado.unidade.codigo} · ${chamado.unidade.nome}`}</Linha>
-        <Linha rotulo="Canal">{chamado.canal.nome}</Linha>
-        {chamado.aberto_por.id !== chamado.solicitante.id && <Linha rotulo="Aberto por">{chamado.aberto_por.nome}</Linha>}
+        <div className="flex items-center gap-3">
+          <Avatar nome={chamado.solicitante.nome} className="from-sky-400 to-cyan-500" />
+          <div className="min-w-0 leading-tight">
+            <p className="truncate text-sm font-medium">{chamado.solicitante.nome}</p>
+            {chamado.unidade && (
+              <p className="truncate text-xs text-suave">
+                Unidade {chamado.unidade.codigo} · {chamado.unidade.nome}
+              </p>
+            )}
+          </div>
+        </div>
       </Secao>
 
       <Secao
         titulo="Classificação"
         acao={
           ehOperador && (
-            <BotaoIcone rotulo="Classificar chamado" onClick={() => setClassificando(true)} className="-mr-1.5 size-7">
-              <IconPencil size={15} />
+            <BotaoIcone rotulo="Editar classificação" onClick={() => setClassificando(true)} className="-mr-2 size-7">
+              <IconPencil size={14} />
             </BotaoIcone>
           )
         }
       >
-        <Linha rotulo="Ocorrência">{chamado.tipo_ocorrencia?.nome}</Linha>
-        <Linha rotulo="Categoria">{chamado.categoria?.nome}</Linha>
-        <Linha rotulo="Sub-categoria">{chamado.sub_categoria?.nome}</Linha>
-        <Linha rotulo="Tipo">{chamado.tipo?.nome}</Linha>
+        {classificado ? (
+          <dl>
+            <Linha rotulo="Ocorrência">{chamado.tipo_ocorrencia?.nome}</Linha>
+            <Linha rotulo="Categoria">{chamado.categoria?.nome}</Linha>
+            <Linha rotulo="Sub-categoria">{chamado.sub_categoria?.nome}</Linha>
+            <Linha rotulo="Tipo">{chamado.tipo?.nome}</Linha>
+            <Linha rotulo="Impacto × urgência">{`${chamado.impacto} × ${chamado.urgencia}`}</Linha>
+          </dl>
+        ) : (
+          <p className="text-sm text-suave">
+            Ainda não classificado.
+            {ehOperador && (
+              <button type="button" onClick={() => setClassificando(true)} className="ml-1 font-medium text-marca-600 hover:underline dark:text-marca-300">
+                Classificar
+              </button>
+            )}
+          </p>
+        )}
       </Secao>
 
       <Secao titulo="Datas">
-        <Linha rotulo="Aberto em">{formatarDataHora(chamado.criado_em)}</Linha>
-        <Linha rotulo="Alterado em">{formatarDataHora(chamado.atualizado_em)}</Linha>
-        <Linha rotulo="1º atendimento">{chamado.primeiro_atendimento_em && formatarDataHora(chamado.primeiro_atendimento_em)}</Linha>
-        {chamado.resolvido_em && (
-          <Linha rotulo="Resolvido em">
-            {formatarDataHora(chamado.resolvido_em)}
-            {chamado.resolvido_primeiro_contato && <span className="ml-1.5 text-xs text-emerald-600 dark:text-emerald-400">no 1º contato</span>}
+        <dl>
+          <Linha rotulo="Aberto">{formatarDataHora(chamado.criado_em)}</Linha>
+          <Linha rotulo="Última atualização">{formatarDataHora(chamado.atualizado_em)}</Linha>
+          <Linha rotulo="1ª resposta">{chamado.primeiro_atendimento_em && formatarDataHora(chamado.primeiro_atendimento_em)}</Linha>
+          <Linha rotulo="Agendado para">{chamado.agendamento_inicio && formatarDataHora(chamado.agendamento_inicio)}</Linha>
+          <Linha rotulo="Resolvido">
+            {chamado.resolvido_em && (
+              <>
+                {formatarDataHora(chamado.resolvido_em)}
+                {chamado.resolvido_primeiro_contato && <span className="block text-xs text-emerald-600 dark:text-emerald-400">no 1º contato</span>}
+              </>
+            )}
           </Linha>
-        )}
-        {chamado.cancelado_em && <Linha rotulo="Cancelado em">{formatarDataHora(chamado.cancelado_em)}</Linha>}
-        {chamado.agendamento_inicio && (
-          <Linha rotulo="Agendado">
-            {formatarDataHora(chamado.agendamento_inicio)}
-            {chamado.agendamento_fim && <> até {formatarDataHora(chamado.agendamento_fim)}</>}
-          </Linha>
-        )}
-        <Linha rotulo="SLA">
-          <span className="text-xs text-suave">calculado a partir da parte 10</span>
-        </Linha>
+          <Linha rotulo="Cancelado">{chamado.cancelado_em && formatarDataHora(chamado.cancelado_em)}</Linha>
+        </dl>
       </Secao>
 
       {ehOperador && <ModalClassificacao chamado={chamado} aberto={classificando} aoFechar={() => setClassificando(false)} />}
-    </div>
+    </Cartao>
   );
 }

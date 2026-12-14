@@ -60,10 +60,70 @@ export function validarArquivos(lista: FileList, avisar: ReturnType<typeof useAv
   });
 }
 
-/**
- * Escolha de arquivos para enviar: botão "Anexar" + arrastar e soltar.
- * Recusa na hora o que passa de 20 MB (a API recusaria depois do envio).
- */
+/** Botão "Anexar": abre a escolha de arquivos (já descarta os acima de 20 MB). */
+export function BotaoAnexar({ aoEscolher, desabilitado, soIcone }: { aoEscolher: (arquivos: File[]) => void; desabilitado?: boolean; soIcone?: boolean }) {
+  const entrada = useRef<HTMLInputElement>(null);
+  const avisar = useAvisos();
+  return (
+    <>
+      <input
+        ref={entrada}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          if (e.currentTarget.files) aoEscolher(validarArquivos(e.currentTarget.files, avisar));
+          e.currentTarget.value = "";
+        }}
+      />
+      <button
+        type="button"
+        disabled={desabilitado}
+        onClick={() => entrada.current?.click()}
+        title="Anexar arquivos (até 20 MB cada)"
+        aria-label="Anexar arquivos"
+        className={cn(
+          "inline-flex h-8 items-center gap-1.5 rounded-lg text-xs text-suave transition-colors hover:bg-superficie-2 hover:text-texto disabled:opacity-50",
+          soIcone ? "w-8 justify-center" : "px-2.5",
+        )}
+      >
+        <IconPaperclip size={15} />
+        {!soIcone && "Anexar"}
+      </button>
+    </>
+  );
+}
+
+/** Arquivos escolhidos e ainda não enviados (com botão de remover). */
+export function ListaArquivos({ arquivos, aoMudar }: { arquivos: File[]; aoMudar: (arquivos: File[]) => void }) {
+  return (
+    <AnimatePresence initial={false}>
+      {arquivos.map((f, i) => (
+        <motion.span
+          key={`${f.name}-${f.size}-${f.lastModified}`}
+          layout
+          initial={{ opacity: 0, scale: 0.8 }}
+          animate={{ opacity: 1, scale: 1, transition: MOLA_VIVA }}
+          exit={{ opacity: 0, scale: 0.8, transition: { duration: 0.12 } }}
+          className="inline-flex max-w-56 items-center gap-1.5 rounded-lg bg-marca-500/10 py-1 pr-1 pl-2.5 text-xs text-marca-700 dark:text-marca-300"
+        >
+          <span className="truncate">{f.name}</span>
+          <span className="shrink-0 opacity-70">{formatarBytes(f.size)}</span>
+          <button
+            type="button"
+            aria-label={`Remover ${f.name}`}
+            onClick={() => aoMudar(arquivos.filter((_, j) => j !== i))}
+            className="rounded p-0.5 hover:bg-marca-500/20"
+          >
+            <IconX size={12} />
+          </button>
+        </motion.span>
+      ))}
+    </AnimatePresence>
+  );
+}
+
+/** Botão "Anexar" + arquivos escolhidos, lado a lado. */
 export function SeletorArquivos({
   arquivos,
   aoMudar,
@@ -73,47 +133,10 @@ export function SeletorArquivos({
   aoMudar: (arquivos: File[]) => void;
   desabilitado?: boolean;
 }) {
-  const entrada = useRef<HTMLInputElement>(null);
-  const avisar = useAvisos();
-
-  function adicionar(lista: FileList | null) {
-    if (lista) aoMudar([...arquivos, ...validarArquivos(lista, avisar)]);
-  }
-
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <input ref={entrada} type="file" multiple hidden onChange={(e) => { adicionar(e.currentTarget.files); e.currentTarget.value = ""; }} />
-      <button
-        type="button"
-        disabled={desabilitado}
-        onClick={() => entrada.current?.click()}
-        className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs text-suave transition-colors hover:bg-superficie-2 hover:text-texto disabled:opacity-50"
-      >
-        <IconPaperclip size={15} /> Anexar
-      </button>
-      <AnimatePresence initial={false}>
-        {arquivos.map((f, i) => (
-          <motion.span
-            key={`${f.name}-${f.size}-${f.lastModified}`}
-            layout
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1, transition: MOLA_VIVA }}
-            exit={{ opacity: 0, scale: 0.8, transition: { duration: 0.12 } }}
-            className="inline-flex max-w-56 items-center gap-1.5 rounded-lg bg-marca-500/10 py-1 pr-1 pl-2.5 text-xs text-marca-700 dark:text-marca-300"
-          >
-            <span className="truncate">{f.name}</span>
-            <span className="shrink-0 opacity-70">{formatarBytes(f.size)}</span>
-            <button
-              type="button"
-              aria-label={`Remover ${f.name}`}
-              onClick={() => aoMudar(arquivos.filter((_, j) => j !== i))}
-              className="rounded p-0.5 hover:bg-marca-500/20"
-            >
-              <IconX size={12} />
-            </button>
-          </motion.span>
-        ))}
-      </AnimatePresence>
+      <BotaoAnexar aoEscolher={(novos) => aoMudar([...arquivos, ...novos])} desabilitado={desabilitado} />
+      <ListaArquivos arquivos={arquivos} aoMudar={aoMudar} />
     </div>
   );
 }
