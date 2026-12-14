@@ -1,0 +1,370 @@
+"""API de chamados. Usuários da carga inicial: 1 = admin, 2 = operador (grupo Sistemas), 3 = loja.
+Auto-categorias: 1 = Linx/Sistemas (Baixa x Média), 2 = Caixas/Redes Lojas (Alta x Alta)."""
+
+import re
+
+import pytest
+
+from app.config import get_settings
+
+ADMIN = {"X-Usuario-Id": "1"}
+OPERADOR = {"X-Usuario-Id": "2"}
+LOJA = {"X-Usuario-Id": "3"}
+
+
+@pytest.fixture(autouse=True)
+def anexos_em_pasta_temporaria(tmp_path, monkeypatch):
+    monkeypatch.setattr(get_settings(), "anexos_dir", str(tmp_path / "uploads"))
+
+
+def _id(client, rota, nome, headers=ADMIN):
+    return next(i["id"] for i in client.get(f"/api/{rota}", headers=headers).json() if i["nome"] == nome)
+
+
+def abrir(client, headers=LOJA, **dados):
+    corpo = {"auto_categoria_id": 2, "descricao": "Caixa 2 não abre"} | dados
+    r = client.post("/api/chamados", json=corpo, headers=headers)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def interagir(client, chamado_id, headers=OPERADOR, esperado=201, **dados):
+    r = client.post(f"/api/chamados/{chamado_id}/interacoes", json=dados, headers=headers)
+    assert r.status_code == esperado, r.text
+    return r.json()
+
+
+def detalhe(client, chamado_id, headers=OPERADOR):
+    r = client.get(f"/api/chamados/{chamado_id}", headers=headers)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+# ---------------------------------------------------------------------------
+# Identificação
+# ---------------------------------------------------------------------------
+
+def test_sem_usuario_retorna_401(client):
+    assert client.get("/api/chamados").status_code == 401
+    assert client.get("/api/chamados", headers={"X-Usuario-Id": "999"}).status_code == 401
+
+
+def test_usuario_atual(client):
+    assert client.get("/api/usuarios/eu", headers=LOJA).json()["perfil"] == "S"
+    assert client.get("/api/usuarios", headers=LOJA).status_code == 403
+    ops = client.get("/api/usuarios", params={"grupo_id": 1}, headers=OPERADOR).json()
+    assert [u["nome"] for u in ops] == ["Operador Teste"]
+
+
+# ---------------------------------------------------------------------------
+# Abrir
+# ---------------------------------------------------------------------------
+
+def test_loja_abre_pelo_catalogo(client):
+    c = abrir(client)
+    assert re.fullmatch(r"\d{4}-\d{6}", c["codigo"])
+    assert c["assunto"] == "TI - PAROU DE FUNCIONAR - CAIXAS ON-LINE"
+    assert c["grupo"]["nome"] == "Redes Lojas"
+    assert c["prioridade"]["nome"] == "Crítica"
+    assert c["status"]["nome"] == "Aguardando Atendimento"
+    assert c["canal"]["nome"] == "Portal do Solicitante"
+    assert c["unidade"]["codigo"] == "001"
+    assert c["operador"] is None
+    assert c["criado_em"].endswith("Z")
+    assert c["logs"] == []  # solicitante não vê o log
+    assert [l["acao"] for l in detalhe(client, c["id"])["logs"]] == ["CRIADO"]
+
+
+def test_codigos_sequenciais(client):
+    a, b = abrir(client)["codigo"], abrir(client)["codigo"]
+    assert int(b[5:]) == int(a[5:]) + 1
+
+
+def test_abrir_exige_assunto_ou_catalogo(client):
+    r = client.post("/api/chamados", json={"descricao": "x"}, headers=LOJA)
+    assert r.status_code == 422
+
+
+def test_abrir_com_assunto_livre_fica_sem_classificacao(client):
+    c = abrir(client, auto_categoria_id=None, assunto="Impressora sem tinta", grupo_id=1)
+    assert c["grupo"] is None  # solicitante não classifica: grupo_id ignorado
+    assert c["prioridade"]["nome"] == "Planejada"  # baixa x baixa
+    nao_cat = client.get("/api/chamados", params={"aba": "nao_categorizados"}, headers=OPERADOR).json()
+    assert [i["id"] for i in nao_cat["itens"]] == [c["id"]]
+
+
+def test_operador_abre_em_nome_da_loja(client):
+    c = abrir(client, headers=OPERADOR, solicitante_id=3, impacto=1, urgencia=1)
+    assert c["solicitante"]["id"] == 3
+    assert c["aberto_por"]["id"] == 2
+    assert c["canal"]["nome"] == "Internamente"
+    assert c["prioridade"]["nome"] == "Planejada"  # informado sobrepõe o catálogo
+    # e a loja enxerga o chamado
+    assert detalhe(client, c["id"], LOJA)["id"] == c["id"]
+
+
+def test_catalogo_inexistente(client):
+    r = client.post("/api/chamados", json={"auto_categoria_id": 99, "descricao": "x"}, headers=LOJA)
+    assert r.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# Visibilidade e lista
+# ---------------------------------------------------------------------------
+
+def test_loja_so_ve_os_proprios(client):
+    da_loja = abrir(client)
+    do_operador = abrir(client, headers=OPERADOR)  # solicitante = o próprio operador
+    ids = [i["id"] for i in client.get("/api/chamados", headers=LOJA).json()["itens"]]
+    assert ids == [da_loja["id"]]
+    assert client.get(f"/api/chamados/{do_operador['id']}", headers=LOJA).status_code == 404
+
+
+def test_abas_e_contadores(client):
+    a, b = abrir(client), abrir(client)
+    r = client.post(f"/api/chamados/{a['id']}/assumir", headers=OPERADOR)
+    assert r.json()["operador"]["id"] == 2
+
+    def ids(aba):
+        return {i["id"] for i in client.get("/api/chamados", params={"aba": aba}, headers=OPERADOR).json()["itens"]}
+
+    assert ids("em_aberto") == {a["id"], b["id"]}
+    assert ids("meus") == {a["id"]}
+    assert ids("na_fila") == {b["id"]}
+
+    cont = client.get("/api/chamados/contadores", headers=OPERADOR).json()
+    assert (cont["em_aberto"], cont["meus"], cont["na_fila"]) == (2, 1, 1)
+    assert cont["por_status"] == {"Aguardando Atendimento": 2}
+
+
+def test_assumir_so_operador(client):
+    c = abrir(client)
+    assert client.post(f"/api/chamados/{c['id']}/assumir", headers=LOJA).status_code == 403
+
+
+def test_busca_e_paginacao(client):
+    chamados = [abrir(client) for _ in range(3)]
+    r = client.get("/api/chamados", params={"busca": chamados[1]["codigo"]}, headers=OPERADOR).json()
+    assert [i["id"] for i in r["itens"]] == [chamados[1]["id"]]
+
+    p1 = client.get("/api/chamados", params={"tamanho": 2}, headers=OPERADOR).json()
+    p2 = client.get("/api/chamados", params={"tamanho": 2, "pagina": 2}, headers=OPERADOR).json()
+    assert p1["total"] == 3 and len(p1["itens"]) == 2 and len(p2["itens"]) == 1
+    assert p1["itens"][0]["id"] == chamados[-1]["id"]  # mais recente primeiro
+
+
+# ---------------------------------------------------------------------------
+# Interações
+# ---------------------------------------------------------------------------
+
+def test_loja_so_envia_mensagem(client):
+    c = abrir(client)
+    interagir(client, c["id"], LOJA, texto="Segue o print")
+    interagir(client, c["id"], LOJA, esperado=403, texto="x", status_id=1)
+    interagir(client, c["id"], LOJA, esperado=403, texto="x", publica=False)
+
+
+def test_interacao_vazia(client):
+    c = abrir(client)
+    interagir(client, c["id"], esperado=422)
+
+
+def test_primeira_resposta_marca_primeiro_atendimento(client):
+    c = abrir(client)
+    interagir(client, c["id"], texto="nota", publica=False)
+    assert detalhe(client, c["id"])["primeiro_atendimento_em"] is None  # nota interna não conta
+    interagir(client, c["id"], texto="Estamos verificando")
+    assert detalhe(client, c["id"])["primeiro_atendimento_em"] is not None
+
+
+def test_nota_interna_invisivel_para_loja(client):
+    c = abrir(client)
+    interagir(client, c["id"], texto="pública")
+    interagir(client, c["id"], texto="interna", publica=False)
+    assert [i["texto"] for i in detalhe(client, c["id"], LOJA)["interacoes"]] == ["pública"]
+    assert len(detalhe(client, c["id"])["interacoes"]) == 2
+
+
+def test_frase_pronta_preenche_texto(client):
+    c = abrir(client)
+    i = interagir(client, c["id"], frase_pronta_id=1)
+    assert i["texto"].startswith("Olá! Estamos aguardando")
+
+
+def test_mudar_status(client):
+    c = abrir(client)
+    aguardando = _id(client, "status", "Aguardando Cliente")
+    i = interagir(client, c["id"], status_id=aguardando, texto="Pode mandar um print?")
+    assert (i["status_anterior"]["nome"], i["status"]["nome"]) == ("Aguardando Atendimento", "Aguardando Cliente")
+    log = [l["acao"] for l in detalhe(client, c["id"])["logs"]]
+    assert "STATUS" in log
+
+
+def test_finalizar_exige_causa_e_bloqueia_loja(client):
+    c = abrir(client)
+    resolvido = _id(client, "status", "Resolvido")
+    interagir(client, c["id"], esperado=422, status_id=resolvido)
+    interagir(client, c["id"], status_id=resolvido, causa_id=_id(client, "causas", "Falha Sistêmica"),
+              texto="Caixa reiniciado")
+
+    d = detalhe(client, c["id"])
+    assert d["status"]["situacao"] == "F"
+    assert d["resolvido_em"] is not None
+    assert d["causa"]["nome"] == "Falha Sistêmica"
+    assert d["resolvido_primeiro_contato"] is True  # ninguém tinha respondido antes
+
+    interagir(client, c["id"], LOJA, esperado=422, texto="Voltou a dar erro")
+    interagir(client, c["id"], esperado=422, texto="mais uma")  # operador também precisa reabrir
+    encerrados = client.get("/api/chamados", params={"aba": "encerrados"}, headers=OPERADOR).json()
+    assert [i["id"] for i in encerrados["itens"]] == [c["id"]]
+
+
+def test_fcr_falso_quando_ja_houve_resposta(client):
+    c = abrir(client)
+    interagir(client, c["id"], texto="Verificando")
+    interagir(client, c["id"], status_id=_id(client, "status", "Resolvido"),
+              causa_id=_id(client, "causas", "Melhoria"))
+    assert detalhe(client, c["id"])["resolvido_primeiro_contato"] is False
+
+
+def test_causa_so_ao_finalizar(client):
+    c = abrir(client)
+    interagir(client, c["id"], esperado=422, texto="x", causa_id=1)
+
+
+def test_reabrir(client):
+    c = abrir(client)
+    interagir(client, c["id"], status_id=_id(client, "status", "Resolvido"), causa_id=1)
+    interagir(client, c["id"], status_id=_id(client, "status", "Andamento"), texto="Reabrindo")
+    d = detalhe(client, c["id"])
+    assert d["resolvido_em"] is None and d["causa"] is None
+    assert "REABERTO" in [l["acao"] for l in d["logs"]]
+
+
+def test_cancelar(client):
+    c = abrir(client)
+    interagir(client, c["id"], status_id=_id(client, "status", "Cancelado"), texto="Aberto por engano")
+    assert detalhe(client, c["id"])["cancelado_em"] is not None
+
+
+def test_status_desativado_recusado(client):
+    c = abrir(client)
+    pendente = _id(client, "status", "Pendente")
+    client.patch(f"/api/status/{pendente}", json={"ativo": False})
+    interagir(client, c["id"], esperado=422, status_id=pendente)
+
+
+# ---------------------------------------------------------------------------
+# Transferência
+# ---------------------------------------------------------------------------
+
+def test_transferir_para_operador_do_grupo(client):
+    c = abrir(client)  # Redes Lojas
+    sistemas = _id(client, "grupos", "Sistemas")
+    i = interagir(client, c["id"], transferir_grupo_id=sistemas, transferir_operador_id=2, texto="Com Sistemas")
+    assert i["transferido_grupo"]["nome"] == "Sistemas"
+    d = detalhe(client, c["id"])
+    assert (d["grupo"]["nome"], d["operador"]["id"]) == ("Sistemas", 2)
+    assert "TRANSFERENCIA" in [l["acao"] for l in d["logs"]]
+
+
+def test_transferir_para_operador_fora_do_grupo(client):
+    c = abrir(client)
+    interagir(client, c["id"], esperado=422, transferir_grupo_id=_id(client, "grupos", "Negócios"),
+              transferir_operador_id=2)
+
+
+def test_transferir_para_quem_nao_e_operador(client):
+    c = abrir(client)
+    interagir(client, c["id"], esperado=422, transferir_operador_id=3)
+
+
+def test_trocar_grupo_volta_para_fila(client):
+    c = abrir(client)
+    client.post(f"/api/chamados/{c['id']}/assumir", headers=OPERADOR)
+    interagir(client, c["id"], transferir_grupo_id=_id(client, "grupos", "Negócios"))
+    assert detalhe(client, c["id"])["operador"] is None
+
+
+# ---------------------------------------------------------------------------
+# Classificação, comentários
+# ---------------------------------------------------------------------------
+
+def test_reclassificar_recalcula_prioridade(client):
+    c = abrir(client)  # Alta x Alta = Crítica
+    r = client.patch(f"/api/chamados/{c['id']}", json={"impacto": 1, "urgencia": 2}, headers=OPERADOR)
+    assert r.status_code == 200
+    assert r.json()["prioridade"]["nome"] == "Baixa"
+    log = next(l for l in r.json()["logs"] if l["acao"] == "CATEGORIZACAO")
+    assert '"prioridade_id": 1' in log["detalhe"] and '"prioridade_id": 4' in log["detalhe"]
+    assert client.patch(f"/api/chamados/{c['id']}", json={"impacto": 3}, headers=LOJA).status_code == 403
+
+
+def test_trocar_categoria_limpa_sub_categoria_de_outra(client):
+    c = abrir(client, headers=OPERADOR, auto_categoria_id=None, assunto="Dúvida BI",
+              categoria_id=_id(client, "categorias", "DÚVIDAS"))
+    bi = next(s["id"] for s in client.get("/api/sub-categorias").json() if s["nome"] == "BI")
+    client.patch(f"/api/chamados/{c['id']}", json={"sub_categoria_id": bi}, headers=OPERADOR)
+    r = client.patch(f"/api/chamados/{c['id']}", json={"categoria_id": _id(client, "categorias", "Backlog")},
+                     headers=OPERADOR)
+    assert r.json()["sub_categoria"] is None
+    # sub-categoria de outra categoria é recusada
+    assert client.patch(f"/api/chamados/{c['id']}", json={"sub_categoria_id": bi},
+                        headers=OPERADOR).status_code == 422
+
+
+def test_comentario_interno(client):
+    c = abrir(client)
+    r = client.post(f"/api/chamados/{c['id']}/comentarios", json={"texto": "Vê isso", "mencionar_ids": [1, 1]},
+                    headers=OPERADOR)
+    assert r.status_code == 201
+    assert [m["id"] for m in r.json()["mencionados"]] == [1]
+    assert client.post(f"/api/chamados/{c['id']}/comentarios", json={"texto": "x", "mencionar_ids": [3]},
+                       headers=OPERADOR).status_code == 422
+    assert client.post(f"/api/chamados/{c['id']}/comentarios", json={"texto": "x"}, headers=LOJA).status_code == 403
+    assert detalhe(client, c["id"], LOJA)["comentarios"] == []
+    assert len(detalhe(client, c["id"])["comentarios"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# Anexos
+# ---------------------------------------------------------------------------
+
+def _enviar(client, chamado_id, conteudo=b"print", headers=LOJA, **form):
+    return client.post(f"/api/chamados/{chamado_id}/anexos", headers=headers,
+                       files={"arquivo": ("erro caixa.png", conteudo, "image/png")}, data=form)
+
+
+def test_anexo_enviar_e_baixar(client):
+    c = abrir(client)
+    r = _enviar(client, c["id"])
+    assert r.status_code == 201, r.text
+    a = r.json()
+    assert (a["nome_arquivo"], a["tamanho_bytes"]) == ("erro caixa.png", 5)
+
+    baixado = client.get(f"/api/anexos/{a['id']}", headers=LOJA)
+    assert baixado.status_code == 200 and baixado.content == b"print"
+    assert detalhe(client, c["id"])["total_anexos"] == 1
+    item = client.get("/api/chamados", headers=OPERADOR).json()["itens"][0]
+    assert item["total_anexos"] == 1
+
+
+def test_anexo_maior_que_20mb(client):
+    c = abrir(client)
+    r = _enviar(client, c["id"], b"0" * (20 * 1024 * 1024 + 1))
+    assert r.status_code == 413
+    assert detalhe(client, c["id"])["anexos"] == []
+
+
+def test_anexo_de_nota_interna_invisivel_para_loja(client):
+    c = abrir(client)
+    nota = interagir(client, c["id"], texto="log do servidor", publica=False)
+    a = _enviar(client, c["id"], headers=OPERADOR, interacao_id=str(nota["id"])).json()
+    assert client.get(f"/api/anexos/{a['id']}", headers=LOJA).status_code == 404
+    assert detalhe(client, c["id"], LOJA)["anexos"] == []
+    assert client.get(f"/api/anexos/{a['id']}", headers=OPERADOR).status_code == 200
+
+
+def test_anexo_de_chamado_alheio(client):
+    c = abrir(client, headers=OPERADOR)
+    assert _enviar(client, c["id"]).status_code == 404
