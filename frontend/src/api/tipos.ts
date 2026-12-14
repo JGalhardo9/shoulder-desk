@@ -184,3 +184,14 @@ export interface ItemMatriz {
   urgencia: number;
   prioridade: PrioridadeRef;
 }
+
+/** Item do catálogo (auto-categoria ativa) para abrir chamado. */
+export interface ItemCatalogo extends Ref {
+  caminho: string[];
+  descricao: string | null;
+  catalogos: Ref[];
+  grupo: Ref;
+  prioridade: PrioridadeRef;
+  impacto: number;
+  urgencia: number;
+}

@@ -15,7 +15,7 @@ Cada parte é entregue e revisada antes de começar a próxima.
 | 5 | API de chamados | Abrir, listar com filtros/abas, contadores, detalhe, interação (status/transferência/causa), assumir, reclassificar, comentário interno, anexos, log. Usuário provisório via cabeçalho `X-Usuario-Id` (trocado pelo login na parte 11) | ✅ feito |
 | 6 | Frontend base | Projeto Vite/React/TS + Tailwind, Motion, GSAP e Lenis; layout (menu lateral, topo, tema claro/escuro), rotas, cliente da API, seletor de usuário provisório, dashboard com contadores, tela dos cadastros simples | ✅ feito |
 | 7 | Telas do operador | Lista de chamados (abas com totais, busca, filtros na URL, paginação) + tela do chamado (histórico, resposta/nota interna, status, finalizar com causa, transferir, tempo, terceiros, agenda, frases prontas, classificação, assumir, comentários com menção, anexos, log) | ✅ feito |
-| 8 | Portal do solicitante | Abrir chamado escolhendo o assunto, acompanhar e responder | ⏳ |
+| 8 | Portal do solicitante | Abrir chamado escolhendo o assunto no catálogo (GET /api/catalogo) ou assunto livre, com orientação, anexos e resumo; operador abre em nome de outro, com canal, impacto/urgência e classificação manual; acompanhar e responder (telas da parte 7) | ✅ feito |
 | 9 | Auto-categorias e prioridade | Catálogo → grupo/categoria/tipo; matriz Impacto × Urgência; importar cadastros completos do Desk; telas dos cadastros com campos próprios (sub-categorias, status, frases prontas, unidades, auto-categorias) | ⏳ |
 | 10 | SLA | 1º atendimento + solução, calendário útil, pausa por status, escalonamento (APScheduler) | ⏳ |
 | 11 | Login | Google Workspace (SSO) + perfis solicitante/operador/admin | ⏳ |

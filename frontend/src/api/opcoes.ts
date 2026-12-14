@@ -5,7 +5,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
-import type { Cadastro, FrasePronta, ItemMatriz, PrioridadeRef, StatusCadastro, SubCategoria, Usuario } from "@/api/tipos";
+import type { Cadastro, FrasePronta, ItemCatalogo, ItemMatriz, PrioridadeRef, StatusCadastro, SubCategoria, Usuario } from "@/api/tipos";
 
 const CINCO_MIN = 5 * 60_000;
 
@@ -28,6 +28,10 @@ export const useSubCategorias = (categoriaId: number | null) =>
   useLista<SubCategoria>("/sub-categorias", { categoria_id: categoriaId ?? undefined, ativo: true }, categoriaId != null);
 export const useFrases = (autoCategoriaId: number | null) =>
   useLista<FrasePronta>("/frases-prontas", { auto_categoria_id: autoCategoriaId ?? undefined, ativo: true });
+
+export const useCatalogo = () => useLista<ItemCatalogo>("/catalogo");
+/** Usuários ativos (operador abrindo chamado em nome de alguém). */
+export const useUsuarios = (ativo = true) => useLista<Usuario>("/usuarios", {}, ativo);
 
 /** Operadores e administradores ativos (para transferir e mencionar). */
 export function useOperadores(ativo = true) {
