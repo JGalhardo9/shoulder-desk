@@ -120,8 +120,8 @@ function Conteudo({ chamado }: { chamado: ChamadoDetalhe }) {
             >
               {aba === "interacoes" && (
                 <>
-                  <Conversa chamado={chamado} />
                   <NovaInteracao chamado={chamado} />
+                  <Conversa chamado={chamado} />
                 </>
               )}
               {aba === "comentarios" && <Comentarios chamado={chamado} />}

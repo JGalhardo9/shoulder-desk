@@ -121,20 +121,38 @@ function Mensagem({ i, anexos, doSolicitante, causas }: { i: Interacao; anexos: 
 }
 
 /**
- * Conversa do chamado em ordem natural: o pedido no topo, depois as respostas
- * da mais antiga para a mais nova (como num chat). Mudanças de status e
- * transferências aparecem como linhas pequenas, sem competir com as mensagens.
+ * Conversa do chamado: a resposta mais nova logo abaixo da caixa de resposta,
+ * descendo até o pedido original, no fim. Mudanças de status e transferências
+ * aparecem como linhas pequenas, sem competir com as mensagens.
  */
 export function Conversa({ chamado }: { chamado: ChamadoDetalhe }) {
   const causas = useCausas().data ?? [];
-  const interacoes = [...chamado.interacoes].sort((a, b) => a.criado_em.localeCompare(b.criado_em) || a.id - b.id);
+  const interacoes = [...chamado.interacoes].sort((a, b) => b.criado_em.localeCompare(a.criado_em) || b.id - a.id);
   const anexosPor = new Map<number | null, Anexo[]>();
   for (const a of chamado.anexos) anexosPor.set(a.interacao_id, [...(anexosPor.get(a.interacao_id) ?? []), a]);
   const anexosDoPedido = anexosPor.get(null) ?? [];
 
   return (
     <div className="flex flex-col gap-6">
-      {/* o pedido original, em destaque */}
+      {interacoes.length === 0 ? (
+        <p className="text-center text-sm text-suave">Ainda não há respostas.</p>
+      ) : (
+        <ol className="flex flex-col gap-5">
+          <AnimatePresence initial={false}>
+            {interacoes.map((i) => (
+              <motion.li
+                key={i.id}
+                layout="position"
+                initial={{ opacity: 0, y: -12 }}
+                animate={{ opacity: 1, y: 0, transition: { duration: 0.4, ease: EASE_SAIDA } }}
+              >
+                <Mensagem i={i} anexos={anexosPor.get(i.id) ?? []} doSolicitante={i.autor.id === chamado.solicitante.id} causas={causas} />
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </ol>
+      )}
+      {/* o pedido original fica no fim (é o começo da história) */}
       <section className="rounded-2xl bg-superficie p-5 ring-1 ring-borda">
         <div className="flex items-center gap-3">
           <Avatar nome={chamado.solicitante.nome} className="from-sky-400 to-cyan-500" />
@@ -156,24 +174,6 @@ export function Conversa({ chamado }: { chamado: ChamadoDetalhe }) {
         )}
       </section>
 
-      {interacoes.length === 0 ? (
-        <p className="py-2 text-center text-sm text-suave">Ainda não há respostas.</p>
-      ) : (
-        <ol className="flex flex-col gap-5">
-          <AnimatePresence initial={false}>
-            {interacoes.map((i) => (
-              <motion.li
-                key={i.id}
-                layout="position"
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0, transition: { duration: 0.4, ease: EASE_SAIDA } }}
-              >
-                <Mensagem i={i} anexos={anexosPor.get(i.id) ?? []} doSolicitante={i.autor.id === chamado.solicitante.id} causas={causas} />
-              </motion.li>
-            ))}
-          </AnimatePresence>
-        </ol>
-      )}
     </div>
   );
 }
