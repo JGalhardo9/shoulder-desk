@@ -27,3 +27,12 @@ class Nivel(enum.IntEnum):
 class DecisaoAprovacao(enum.StrEnum):
     APROVADO = "A"
     REPROVADO = "R"
+
+
+class TipoCampo(enum.StrEnum):
+    """Tipo de um campo extra do formulário de abertura."""
+
+    TEXTO = "T"
+    NUMERO = "N"
+    DATA = "D"
+    LISTA = "L"  # escolha entre as opções (uma, ou várias se "multipla")

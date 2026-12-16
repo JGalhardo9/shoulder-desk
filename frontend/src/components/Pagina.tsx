@@ -1,8 +1,9 @@
-import { IconAlertTriangle, IconTicket } from "@tabler/icons-react";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
 
 import { cn } from "@/ui/cn";
+import { MarcaLogo } from "@/ui/Logo";
 import { cascata, surgir } from "@/ui/movimento";
 
 /**
@@ -21,10 +22,20 @@ export function Pagina({
   children: ReactNode;
 }) {
   return (
-    <motion.div variants={cascata} initial="oculto" animate="visivel" className="flex flex-col gap-6">
-      <motion.header variants={surgir} className="flex flex-wrap items-end justify-between gap-4">
+    <motion.div
+      variants={cascata}
+      initial="oculto"
+      animate="visivel"
+      className="flex flex-col gap-6"
+    >
+      <motion.header
+        variants={surgir}
+        className="flex flex-wrap items-end justify-between gap-4"
+      >
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">{titulo}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">
+            {titulo}
+          </h1>
           {descricao && <p className="mt-1 text-sm text-suave">{descricao}</p>}
         </div>
         {acoes}
@@ -35,7 +46,13 @@ export function Pagina({
 }
 
 /** Bloco que entra junto com a cascata da página. */
-export function Bloco({ className, children }: { className?: string; children: ReactNode }) {
+export function Bloco({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
   return (
     <motion.div variants={surgir} className={className}>
       {children}
@@ -44,9 +61,20 @@ export function Bloco({ className, children }: { className?: string; children: R
 }
 
 /** Cartão com a borda e a superfície do tema. */
-export function Cartao({ className, children }: { className?: string; children: ReactNode }) {
+export function Cartao({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <div className={cn("rounded-2xl border border-borda bg-superficie shadow-sm shadow-black/5", className)}>
+    <div
+      className={cn(
+        "rounded-2xl border border-borda bg-superficie shadow-sm shadow-black/5",
+        className,
+      )}
+    >
       {children}
     </div>
   );
@@ -58,15 +86,15 @@ export function Carregando({ telaCheia }: { telaCheia?: boolean }) {
     <div
       role="status"
       aria-label="Carregando"
-      className={cn("flex items-center justify-center", telaCheia ? "h-dvh" : "py-16")}
+      className={cn(
+        "flex items-center justify-center",
+        telaCheia ? "h-dvh" : "py-16",
+      )}
     >
-      <motion.div
-        className="flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-marca-400 to-marca-700 text-white shadow-lg shadow-marca-500/30"
-        animate={{ scale: [1, 1.08, 1], rotate: [0, -6, 0] }}
-        transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
-      >
-        <IconTicket size={24} />
-      </motion.div>
+      <MarcaLogo
+        animacao="carregando"
+        className="size-14 drop-shadow-[0_10px_24px_rgba(109,93,252,0.4)]"
+      />
     </div>
   );
 }

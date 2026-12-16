@@ -6,7 +6,6 @@ export const CADASTROS_SIMPLES: Record<string, { titulo: string; singular: strin
   "tipos-ocorrencia": { titulo: "Tipos de ocorrência", singular: "tipo de ocorrência" },
   "formas-atendimento": { titulo: "Formas de atendimento", singular: "forma de atendimento" },
   causas: { titulo: "Causas", singular: "causa" },
-  grupos: { titulo: "Grupos", singular: "grupo" },
   terceiros: { titulo: "Terceiros", singular: "terceiro" },
   catalogos: { titulo: "Catálogos", singular: "catálogo" },
 };

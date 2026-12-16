@@ -56,8 +56,8 @@ MODELO_TABELAS = Base.metadata.tables
 
 def test_script_e_modelos_foram_lidos():
     # Evita que os outros testes passem "vazios" se a leitura falhar
-    assert len(SCRIPT_TABELAS) == 29
-    assert len(MODELO_TABELAS) == 29
+    assert len(SCRIPT_TABELAS) == 36
+    assert len(MODELO_TABELAS) == 36
 
 
 def test_mesmas_tabelas():

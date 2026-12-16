@@ -1,4 +1,12 @@
-import { IconDownload, IconFile, IconFileTypePdf, IconPaperclip, IconPhoto, IconX } from "@tabler/icons-react";
+import {
+  IconDownload,
+  IconEye,
+  IconFile,
+  IconFileTypePdf,
+  IconPaperclip,
+  IconPhoto,
+  IconX,
+} from "@tabler/icons-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRef, useState, type DragEvent } from "react";
 
@@ -9,6 +17,12 @@ import { useAvisos } from "@/ui/Avisos";
 import { cn } from "@/ui/cn";
 import { formatarBytes } from "@/ui/formato";
 import { MOLA_VIVA } from "@/ui/movimento";
+import {
+  ehImagem,
+  MiniaturaImagem,
+  podeVisualizar,
+  useAbrirAnexo,
+} from "@/pages/chamados/Visualizador";
 
 function IconeArquivo({ tipo }: { tipo: string }) {
   if (tipo.startsWith("image/")) return <IconPhoto size={16} />;
@@ -16,23 +30,30 @@ function IconeArquivo({ tipo }: { tipo: string }) {
   return <IconFile size={16} />;
 }
 
-/** Anexo já enviado: clicar baixa. */
+/** Anexo já enviado: imagem e PDF abrem na própria tela; o resto baixa. */
 export function ChipAnexo({ anexo }: { anexo: Anexo }) {
   const avisar = useAvisos();
+  const abrir = useAbrirAnexo();
   const [baixando, setBaixando] = useState(false);
+  const ver = abrir && podeVisualizar(anexo);
   return (
     <motion.button
       type="button"
       whileHover={{ y: -1 }}
       whileTap={{ scale: 0.97 }}
       transition={MOLA_VIVA}
-      title={`Baixar ${anexo.nome_arquivo}`}
+      title={ver ? `Ver ${anexo.nome_arquivo}` : `Baixar ${anexo.nome_arquivo}`}
       onClick={async () => {
+        if (ver) return abrir(anexo);
         setBaixando(true);
         try {
-          await baixarAnexo(anexo.id, anexo.nome_arquivo);
+          await baixarAnexo(anexo.id, anexo.nome_arquivo, anexo.content_type);
         } catch (e) {
-          avisar({ tipo: "erro", titulo: "Não foi possível baixar", mensagem: (e as Error).message });
+          avisar({
+            tipo: "erro",
+            titulo: "Não foi possível baixar",
+            mensagem: (e as Error).message,
+          });
         } finally {
           setBaixando(false);
         }
@@ -43,17 +64,64 @@ export function ChipAnexo({ anexo }: { anexo: Anexo }) {
         <IconeArquivo tipo={anexo.content_type} />
       </span>
       <span className="truncate">{anexo.nome_arquivo}</span>
-      <span className="shrink-0 text-suave">{formatarBytes(anexo.tamanho_bytes)}</span>
-      <IconDownload size={14} className={cn("shrink-0 text-suave", baixando && "animate-bounce")} />
+      <span className="shrink-0 text-suave">
+        {formatarBytes(anexo.tamanho_bytes)}
+      </span>
+      {ver ? (
+        <IconEye size={14} className="shrink-0 text-suave" />
+      ) : (
+        <IconDownload
+          size={14}
+          className={cn("shrink-0 text-suave", baixando && "animate-bounce")}
+        />
+      )}
     </motion.button>
   );
 }
 
+/** Anexos de uma mensagem: imagens em miniatura (já à vista), os demais como etiqueta. */
+export function ListaAnexos({
+  anexos,
+  className,
+}: {
+  anexos: Anexo[];
+  className?: string;
+}) {
+  if (anexos.length === 0) return null;
+  const imagens = anexos.filter(ehImagem);
+  const outros = anexos.filter((a) => !ehImagem(a));
+  return (
+    <div className={cn("flex flex-col gap-2", className)}>
+      {imagens.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {imagens.map((a) => (
+            <MiniaturaImagem key={a.id} anexo={a} />
+          ))}
+        </div>
+      )}
+      {outros.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {outros.map((a) => (
+            <ChipAnexo key={a.id} anexo={a} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Descarta (avisando) os arquivos acima de 20 MB. */
-export function validarArquivos(lista: FileList, avisar: ReturnType<typeof useAvisos>): File[] {
+export function validarArquivos(
+  lista: FileList,
+  avisar: ReturnType<typeof useAvisos>,
+): File[] {
   return [...lista].filter((f) => {
     if (f.size > LIMITE_ANEXO_BYTES) {
-      avisar({ tipo: "erro", titulo: "Arquivo grande demais", mensagem: `“${f.name}” passa de 20 MB.` });
+      avisar({
+        tipo: "erro",
+        titulo: "Arquivo grande demais",
+        mensagem: `“${f.name}” passa de 20 MB.`,
+      });
       return false;
     }
     return true;
@@ -61,7 +129,15 @@ export function validarArquivos(lista: FileList, avisar: ReturnType<typeof useAv
 }
 
 /** Botão "Anexar": abre a escolha de arquivos (já descarta os acima de 20 MB). */
-export function BotaoAnexar({ aoEscolher, desabilitado, soIcone }: { aoEscolher: (arquivos: File[]) => void; desabilitado?: boolean; soIcone?: boolean }) {
+export function BotaoAnexar({
+  aoEscolher,
+  desabilitado,
+  soIcone,
+}: {
+  aoEscolher: (arquivos: File[]) => void;
+  desabilitado?: boolean;
+  soIcone?: boolean;
+}) {
   const entrada = useRef<HTMLInputElement>(null);
   const avisar = useAvisos();
   return (
@@ -72,7 +148,8 @@ export function BotaoAnexar({ aoEscolher, desabilitado, soIcone }: { aoEscolher:
         multiple
         hidden
         onChange={(e) => {
-          if (e.currentTarget.files) aoEscolher(validarArquivos(e.currentTarget.files, avisar));
+          if (e.currentTarget.files)
+            aoEscolher(validarArquivos(e.currentTarget.files, avisar));
           e.currentTarget.value = "";
         }}
       />
@@ -95,7 +172,13 @@ export function BotaoAnexar({ aoEscolher, desabilitado, soIcone }: { aoEscolher:
 }
 
 /** Arquivos escolhidos e ainda não enviados (com botão de remover). */
-export function ListaArquivos({ arquivos, aoMudar }: { arquivos: File[]; aoMudar: (arquivos: File[]) => void }) {
+export function ListaArquivos({
+  arquivos,
+  aoMudar,
+}: {
+  arquivos: File[];
+  aoMudar: (arquivos: File[]) => void;
+}) {
   return (
     <AnimatePresence initial={false}>
       {arquivos.map((f, i) => (
@@ -135,7 +218,10 @@ export function SeletorArquivos({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <BotaoAnexar aoEscolher={(novos) => aoMudar([...arquivos, ...novos])} desabilitado={desabilitado} />
+      <BotaoAnexar
+        aoEscolher={(novos) => aoMudar([...arquivos, ...novos])}
+        desabilitado={desabilitado}
+      />
       <ListaArquivos arquivos={arquivos} aoMudar={aoMudar} />
     </div>
   );

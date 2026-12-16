@@ -1,4 +1,4 @@
-"""Cadastros com campos próprios: sub-categorias, status, frases prontas, unidades,
+"""Cadastros com campos próprios: sub-categorias, status, unidades,
 e consulta de prioridades / matriz Impacto x Urgência."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -6,12 +6,11 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.api.comum import Texto, garantir_unico, obter_ou_404, salvar
+from app.api.comum import Texto, apagar, garantir_unico, obter_ou_404, salvar
 from app.db import get_db
 from app.models import (
     AutoCategoria,
     Categoria,
-    FrasePronta,
     MatrizPrioridade,
     Nivel,
     Prioridade,
@@ -97,6 +96,12 @@ def alterar_sub(id_: int, dados: SubCategoriaAlterar, db: Session = Depends(get_
     if dados.ativo is not None:
         obj.ativo = dados.ativo
     return _sub_out(salvar(db, obj))
+
+
+@sub_categorias.delete("/{id_}", status_code=status.HTTP_204_NO_CONTENT, summary="Apagar (se não estiver em uso)")
+def apagar_sub(id_: int, db: Session = Depends(get_db)):
+    obj = obter_ou_404(db, SubCategoria, id_, "Sub-categoria")
+    apagar(db, obj, obj.nome)
 
 
 # =============================================================================
@@ -198,74 +203,13 @@ def alterar_status(id_: int, dados: StatusAlterar, db: Session = Depends(get_db)
     return salvar(db, obj)
 
 
-# =============================================================================
-# Frases prontas
-# =============================================================================
-
-frases = APIRouter(prefix="/frases-prontas", tags=["Frases prontas"])
-
-
-class FraseOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    nome: str
-    texto: str
-    auto_categoria_id: int | None
-    ativo: bool
-
-
-class FraseCriar(BaseModel):
-    nome: Texto(150)
-    texto: Texto()
-    auto_categoria_id: int | None = None
-
-
-class FraseAlterar(BaseModel):
-    nome: Texto(150) | None = None
-    texto: Texto() | None = None
-    auto_categoria_id: int | None = None
-    ativo: bool | None = None
-
-
-@frases.get("", response_model=list[FraseOut], summary="Listar frases prontas")
-def listar_frases(auto_categoria_id: int | None = None, ativo: bool | None = None, busca: str | None = None,
-                  db: Session = Depends(get_db)):
-    consulta = select(FrasePronta).order_by(FrasePronta.nome)
-    if auto_categoria_id is not None:
-        # frases da auto-categoria + frases gerais (sem auto-categoria)
-        consulta = consulta.where((FrasePronta.auto_categoria_id == auto_categoria_id)
-                                  | FrasePronta.auto_categoria_id.is_(None))
-    if ativo is not None:
-        consulta = consulta.where(FrasePronta.ativo == ativo)
-    if busca:
-        consulta = consulta.where(FrasePronta.nome.ilike(f"%{busca.strip()}%"))
-    return db.scalars(consulta).all()
-
-
-@frases.get("/{id_}", response_model=FraseOut, summary="Detalhe")
-def detalhe_frase(id_: int, db: Session = Depends(get_db)):
-    return obter_ou_404(db, FrasePronta, id_, "Frase pronta")
-
-
-@frases.post("", response_model=FraseOut, status_code=status.HTTP_201_CREATED, summary="Criar")
-def criar_frase(dados: FraseCriar, db: Session = Depends(get_db)):
-    if dados.auto_categoria_id is not None:
-        obter_ou_404(db, AutoCategoria, dados.auto_categoria_id, "Auto-categoria")
-    obj = FrasePronta(**dados.model_dump())
-    db.add(obj)
-    return salvar(db, obj)
-
-
-@frases.patch("/{id_}", response_model=FraseOut, summary="Alterar / ativar / desativar")
-def alterar_frase(id_: int, dados: FraseAlterar, db: Session = Depends(get_db)):
-    obj = obter_ou_404(db, FrasePronta, id_, "Frase pronta")
-    alteracoes = dados.model_dump(exclude_unset=True)
-    if alteracoes.get("auto_categoria_id") is not None:
-        obter_ou_404(db, AutoCategoria, alteracoes["auto_categoria_id"], "Auto-categoria")
-    for campo, valor in alteracoes.items():
-        if valor is not None or campo == "auto_categoria_id":
-            setattr(obj, campo, valor)
-    return salvar(db, obj)
+@status_router.delete("/{id_}", status_code=status.HTTP_204_NO_CONTENT, summary="Apagar (se não estiver em uso)")
+def apagar_status(id_: int, db: Session = Depends(get_db)):
+    obj = obter_ou_404(db, Status, id_, "Status")
+    if obj.inicial:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            f"“{obj.nome}” é o status inicial dos chamados. Marque outro como inicial antes de apagar.")
+    apagar(db, obj, obj.nome)
 
 
 # =============================================================================
@@ -336,6 +280,12 @@ def alterar_unidade(id_: int, dados: UnidadeAlterar, db: Session = Depends(get_d
     return salvar(db, obj)
 
 
+@unidades.delete("/{id_}", status_code=status.HTTP_204_NO_CONTENT, summary="Apagar (se não estiver em uso)")
+def apagar_unidade(id_: int, db: Session = Depends(get_db)):
+    obj = obter_ou_404(db, Unidade, id_, "Unidade")
+    apagar(db, obj, f"{obj.codigo} {obj.nome}")
+
+
 # =============================================================================
 # Prioridades (somente consulta)
 # =============================================================================
@@ -377,4 +327,4 @@ def calcular(impacto: Nivel, urgencia: Nivel, db: Session = Depends(get_db)):
     return linha.prioridade
 
 
-routers = [sub_categorias, status_router, frases, unidades, prioridades]
+routers = [sub_categorias, status_router, unidades, prioridades]

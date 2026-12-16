@@ -5,7 +5,7 @@ import { NOME_SITUACAO, type PrioridadeRef, type Situacao, type StatusRef } from
 import { cn } from "@/ui/cn";
 
 /* Estado do chamado: cor + ícone + texto (nunca só a cor). */
-const TOM_SITUACAO: Record<Situacao, { classe: string; Icone: typeof IconPlayerPlay }> = {
+export const TOM_SITUACAO: Record<Situacao, { classe: string; Icone: typeof IconPlayerPlay }> = {
   A: { classe: "bg-sky-500/12 text-sky-700 ring-sky-500/25 dark:text-sky-300", Icone: IconPlayerPlay },
   P: { classe: "bg-amber-500/12 text-amber-700 ring-amber-500/25 dark:text-amber-300", Icone: IconPlayerPause },
   F: { classe: "bg-emerald-500/12 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300", Icone: IconCircleCheck },

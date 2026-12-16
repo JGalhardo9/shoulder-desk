@@ -4,6 +4,8 @@ Rodar:  uv run uvicorn app.main:app --reload --port 8010
 Docs:   http://localhost:8010/docs
 """
 
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
@@ -18,8 +20,25 @@ from app.api import api_router
 from app.config import get_settings
 from app.db import SessionLocal, engine, get_db
 from app.models import Base
+from app.services import sla as sla_servico
+
+log = logging.getLogger("shoulderdesk")
 
 settings = get_settings()
+
+
+async def _verificar_sla_periodicamente(intervalo: int = 60) -> None:
+    """A cada minuto marca os SLAs que venceram (e registra no histórico do chamado)."""
+    def rodar() -> None:
+        with SessionLocal() as db:
+            sla_servico.verificar_violacoes(db)
+
+    while True:
+        try:
+            await asyncio.to_thread(rodar)
+        except Exception:  # um erro não pode parar a verificação
+            log.exception("Falha ao verificar SLA")
+        await asyncio.sleep(intervalo)
 
 
 @asynccontextmanager
@@ -29,8 +48,13 @@ async def lifespan(_: FastAPI):
     if settings.usa_sqlite:
         Base.metadata.create_all(engine)
         with SessionLocal() as db:
-            seed.carregar(db)
+            if not seed.carregar(db):
+                # bancos criados antes das partes novas
+                if seed.garantir_sla(db) | seed.garantir_setores(db) | seed.garantir_icones_grupos(db):
+                    db.commit()
+    tarefa = asyncio.create_task(_verificar_sla_periodicamente())
     yield
+    tarefa.cancel()
 
 
 app = FastAPI(title="ShoulderDesk API", version="0.1.0", lifespan=lifespan)

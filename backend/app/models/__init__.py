@@ -4,21 +4,33 @@ Importar daqui garante que todas as tabelas estão registradas em Base.metadata.
 """
 
 from app.models.base import Base
-from app.models.catalogo import AutoCategoria, AutoCategoriaAprovador, AutoCategoriaCatalogo, Catalogo, FrasePronta
+from app.models.catalogo import (
+    AutoCategoria,
+    AutoCategoriaAprovador,
+    AutoCategoriaCampoExtra,
+    AutoCategoriaCatalogo,
+    CampoExtra,
+    Catalogo,
+    FrasePronta,
+)
 from app.models.chamados import (
     Anexo,
     Aprovacao,
     Chamado,
+    ChamadoCampoExtra,
     ChamadoLog,
     ChamadoSequencia,
     Comentario,
     ComentarioMencao,
     Interacao,
+    Notificacao,
 )
 from app.models.classificacao import (
     Canal,
     Categoria,
     Causa,
+    Expediente,
+    Feriado,
     FormaAtendimento,
     MatrizPrioridade,
     Prioridade,
@@ -28,13 +40,14 @@ from app.models.classificacao import (
     Tipo,
     TipoOcorrencia,
 )
-from app.models.enums import DecisaoAprovacao, Nivel, Perfil, SituacaoStatus
-from app.models.estrutura import Grupo, GrupoOperador, Terceiro, Unidade, Usuario
+from app.models.enums import DecisaoAprovacao, Nivel, Perfil, SituacaoStatus, TipoCampo
+from app.models.estrutura import Grupo, GrupoOperador, Setor, Terceiro, Unidade, Usuario
 
 __all__ = [
-    "Anexo", "Aprovacao", "AutoCategoria", "AutoCategoriaAprovador", "AutoCategoriaCatalogo", "Base",
+    "Anexo", "Aprovacao", "AutoCategoria", "AutoCategoriaAprovador", "AutoCategoriaCampoExtra", "AutoCategoriaCatalogo",
+    "Base", "CampoExtra", "ChamadoCampoExtra", "TipoCampo",
     "Canal", "Catalogo", "Categoria", "Causa", "Chamado", "ChamadoLog", "ChamadoSequencia", "Comentario",
-    "ComentarioMencao", "DecisaoAprovacao", "FormaAtendimento", "FrasePronta", "Grupo", "GrupoOperador",
-    "Interacao", "MatrizPrioridade", "Nivel", "Perfil", "Prioridade", "SituacaoStatus", "Sla", "Status",
+    "ComentarioMencao", "DecisaoAprovacao", "Expediente", "Feriado", "FormaAtendimento", "FrasePronta", "Grupo", "GrupoOperador", "Setor",
+    "Interacao", "MatrizPrioridade", "Notificacao", "Nivel", "Perfil", "Prioridade", "SituacaoStatus", "Sla", "Status",
     "SubCategoria", "Terceiro", "Tipo", "TipoOcorrencia", "Unidade", "Usuario",
 ]

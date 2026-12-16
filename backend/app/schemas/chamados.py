@@ -7,7 +7,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, model_validator
 
 from app.api.comum import Texto
-from app.models import Nivel, Perfil, SituacaoStatus
+from app.models import DecisaoAprovacao, Nivel, Perfil, SituacaoStatus
 
 
 def _utc_iso(d: datetime) -> str:
@@ -68,7 +68,10 @@ class ChamadoCriar(BaseModel):
     categoria_id: int | None = None
     sub_categoria_id: int | None = None
     tipo_id: int | None = None
-    grupo_id: int | None = None
+    grupo_id: int | None = Field(None, description="Operador: qualquer assunto. Solicitante: só no assunto livre (área escolhida)")
+    campos_extras: dict[int, str | list[str]] = Field(
+        {}, description="Respostas aos campos extras do assunto: {id do campo: valor}. Lista múltipla: lista de opções."
+    )
 
     @model_validator(mode="after")
     def _assunto_ou_catalogo(self):
@@ -90,6 +93,17 @@ class Aba(enum.StrEnum):
     TODOS = "todos"
 
 
+class SlaResumo(BaseModel):
+    nome: str
+    minutos: int  # prazo total, em minutos úteis
+    prazo: DataUTC | None  # None enquanto pausado
+    cumprido_em: DataUTC | None
+    restante_minutos: int | None  # negativo = atrasado; None = chamado encerrado
+    pausado: bool
+    violado: bool
+    situacao: str  # no_prazo | em_risco | atrasado | pausado | cumprido | violado | cancelado
+
+
 class ChamadoItem(_Orm):
     id: int
     codigo: str
@@ -102,7 +116,8 @@ class ChamadoItem(_Orm):
     operador: Ref | None
     criado_em: DataUTC
     atualizado_em: DataUTC
-    sla2_expira_em: DataUTC | None
+    sla_expira_em: DataUTC | None
+    sla_resumo: SlaResumo | None = None  # só para operadores
     total_interacoes: int = 0
     total_anexos: int = 0
 
@@ -167,6 +182,12 @@ class LogOut(_Orm):
     criado_em: DataUTC
 
 
+class CampoExtraValor(BaseModel):
+    id: int
+    nome: str
+    valor: str  # lista múltipla: uma opção por linha
+
+
 class ChamadoDetalhe(ChamadoItem):
     descricao: str
     canal: Ref
@@ -182,7 +203,6 @@ class ChamadoDetalhe(ChamadoItem):
     terceiro: Ref | None
     chamado_pai_id: int | None
     resolvido_primeiro_contato: bool
-    sla1_expira_em: DataUTC | None
     agendamento_inicio: DataUTC | None
     agendamento_fim: DataUTC | None
     primeiro_atendimento_em: DataUTC | None
@@ -190,6 +210,8 @@ class ChamadoDetalhe(ChamadoItem):
     cancelado_em: DataUTC | None
     interacoes: list[InteracaoOut]
     anexos: list[AnexoOut]
+    campos_extras: list[CampoExtraValor] = []
+    aprovacoes: list["AprovacaoOut"] = []
     # só para operadores (vazio para o solicitante)
     comentarios: list[ComentarioOut] = []
     logs: list[LogOut] = []
@@ -201,7 +223,7 @@ class ChamadoDetalhe(ChamadoItem):
 
 class InteracaoCriar(BaseModel):
     texto: Texto() | None = None
-    publica: bool = Field(True, description="False = nota interna (só operadores veem)")
+    publica: bool = Field(True, description="False = comentário interno (só operadores veem)")
     status_id: int | None = Field(None, description="Novo status")
     causa_id: int | None = Field(None, description="Obrigatória ao finalizar")
     transferir_grupo_id: int | None = None
@@ -213,6 +235,9 @@ class InteracaoCriar(BaseModel):
     frase_pronta_id: int | None = None
     agendamento_inicio: datetime | None = None
     agendamento_fim: datetime | None = None
+    aprovadores_ids: list[int] | None = Field(
+        None, max_length=10, description="Obrigatório ao mudar para 'Aguardando Aprovação': quem aprova")
+    aprovacao_sequencial: bool = Field(False, description="Um de cada vez, na ordem de aprovadores_ids")
 
     @model_validator(mode="after")
     def _agenda(self):
@@ -236,3 +261,75 @@ class ChamadoAlterar(BaseModel):
 class ComentarioCriar(BaseModel):
     texto: Texto()
     mencionar_ids: list[int] = []
+
+
+# ---------------------------------------------------------------------------
+# Agenda
+# ---------------------------------------------------------------------------
+
+class AgendamentoCriar(BaseModel):
+    inicio: datetime
+    fim: datetime | None = None
+    avisar_solicitante: bool = Field(True, description="Registra uma resposta pública com a data")
+    mudar_status: bool = Field(True, description="Muda o status para Agendamento (pausa o SLA)")
+    observacao: Texto(500) | None = None
+
+    @model_validator(mode="after")
+    def _ordem(self):
+        if self.fim and self.fim <= self.inicio:
+            raise ValueError("O fim precisa ser depois do início.")
+        return self
+
+
+class Desagendar(BaseModel):
+    avisar_solicitante: bool = True
+    motivo: Texto(500) | None = None
+
+
+class AgendaItem(ChamadoItem):
+    agendamento_inicio: DataUTC
+    agendamento_fim: DataUTC | None
+
+
+# ---------------------------------------------------------------------------
+# Aprovações
+# ---------------------------------------------------------------------------
+
+class AprovacaoOut(_Orm):
+    id: int
+    aprovador: Ref
+    ordem: int
+    decisao: DecisaoAprovacao | None  # None = pendente
+    justificativa: str | None
+    criado_em: DataUTC
+    decidido_em: DataUTC | None
+    na_vez: bool = False  # pendente e já pode decidir (em sequência, só a menor ordem)
+
+
+class AprovacaoPedir(BaseModel):
+    aprovadores_ids: list[int] = Field(min_length=1, max_length=10)
+    sequencial: bool = Field(False, description="Um de cada vez, na ordem da lista (senão, todos ao mesmo tempo)")
+    mensagem: Texto(500) | None = None
+
+
+class AprovacaoDecidir(BaseModel):
+    aprovado: bool
+    justificativa: Texto(1000) | None = Field(None, description="Obrigatória para reprovar")
+
+
+class AprovacaoCancelar(BaseModel):
+    motivo: Texto(500) | None = None
+
+
+class MinhaAprovacao(BaseModel):
+    chamado: ChamadoItem
+    aprovacao: AprovacaoOut
+    pedido_por: str | None = None
+
+
+class MinhasAprovacoes(BaseModel):
+    itens: list[MinhaAprovacao]
+    pendentes: int
+
+
+ChamadoDetalhe.model_rebuild()

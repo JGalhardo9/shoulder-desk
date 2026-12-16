@@ -18,6 +18,10 @@
   --texto: #15151c;
   --suave: #62627a;
   --brilho: rgb(109 93 252 / 0.12);
+  /* séries dos gráficos: ordem fixa, validada para daltonismo (ver ui/graficos.tsx) */
+  --serie-1: #257de0;
+  --serie-2: #f47230;
+  --grade: rgb(20 20 40 / 0.08);
 }
 
 .dark {
@@ -29,6 +33,9 @@
   --texto: #ececf2;
   --suave: #8e8ea3;
   --brilho: rgb(124 109 255 / 0.18);
+  --serie-1: #338ced;
+  --serie-2: #e76624;
+  --grade: rgb(255 255 255 / 0.07);
 }
 
 @theme inline {
@@ -42,6 +49,9 @@
   --color-texto: var(--texto);
   --color-suave: var(--suave);
   --color-brilho: var(--brilho);
+  --color-serie-1: var(--serie-1);
+  --color-serie-2: var(--serie-2);
+  --color-grade: var(--grade);
 }
 
 @theme {

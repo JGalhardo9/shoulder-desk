@@ -5,17 +5,18 @@ Para cada cadastro:
     GET    /api/<recurso>/{id}            um registro
     POST   /api/<recurso>                 cria
     PATCH  /api/<recurso>/{id}            altera nome e/ou ativo (desativar = ativo: false)
-Não existe DELETE: cadastros são desativados para não perder o histórico dos chamados.
+    DELETE /api/<recurso>/{id}            apaga de vez; recusado (409) se já estiver em uso em chamados
+                                          ou auto-categorias: aí o caminho é desativar.
 """
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, create_model
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.comum import Texto, garantir_unico, obter_ou_404, salvar
+from app.api.comum import Texto, apagar, garantir_unico, obter_ou_404, salvar
 from app.db import get_db
-from app.models import Canal, Catalogo, Categoria, Causa, FormaAtendimento, Grupo, Terceiro, Tipo, TipoOcorrencia
+from app.models import Canal, Catalogo, Categoria, Causa, FormaAtendimento, Terceiro, Tipo, TipoOcorrencia
 
 
 class CadastroOut(BaseModel):
@@ -23,6 +24,19 @@ class CadastroOut(BaseModel):
     id: int
     nome: str
     ativo: bool
+
+
+# Tabelas só de ligação que saem junto ao apagar (o resto em uso impede)
+LIGACOES = {Catalogo: ("AutoCategoriaCatalogo",)}
+
+
+def _protegidos(modelo) -> set[str]:
+    """Nomes que o sistema usa e não podem ser apagados."""
+    if modelo is Canal:
+        from app.services.chamados import CANAL_PADRAO_OPERADOR, CANAL_PADRAO_SOLICITANTE  # evita import circular
+
+        return {CANAL_PADRAO_OPERADOR.lower(), CANAL_PADRAO_SOLICITANTE.lower()}
+    return set()
 
 
 def criar_router(modelo, caminho: str, titulo: str) -> APIRouter:
@@ -63,6 +77,14 @@ def criar_router(modelo, caminho: str, titulo: str) -> APIRouter:
             obj.ativo = dados.ativo
         return salvar(db, obj)
 
+    @router.delete("/{id_}", status_code=status.HTTP_204_NO_CONTENT, summary="Apagar (se não estiver em uso)")
+    def remover(id_: int, db: Session = Depends(get_db)):
+        obj = obter_ou_404(db, modelo, id_, titulo)
+        if obj.nome.lower() in _protegidos(modelo):
+            raise HTTPException(status.HTTP_409_CONFLICT,
+                                f"“{obj.nome}” é usado pelo sistema ao abrir chamados e não pode ser apagado.")
+        apagar(db, obj, obj.nome, ligacoes=LIGACOES.get(modelo, ()))
+
     return router
 
 
@@ -73,7 +95,6 @@ CADASTROS_SIMPLES = [
     (TipoOcorrencia, "tipos-ocorrencia", "Tipos de ocorrência"),
     (FormaAtendimento, "formas-atendimento", "Formas de atendimento"),
     (Causa, "causas", "Causas"),
-    (Grupo, "grupos", "Grupos"),
     (Terceiro, "terceiros", "Terceiros"),
     (Catalogo, "catalogos", "Catálogos"),
 ]

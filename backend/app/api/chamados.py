@@ -1,8 +1,9 @@
 """Rotas de chamados. As regras ficam em app/services/chamados.py."""
 
 import uuid
+from datetime import datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
@@ -12,11 +13,17 @@ from sqlalchemy.orm import Session
 from app.api.usuario_atual import OperadorAtual, UsuarioAtual, eh_operador
 from app.config import get_settings
 from app.db import get_db
-from app.models import Anexo, Chamado, Interacao, Status, Usuario
+from app.models import Anexo, Aprovacao, Chamado, Interacao, Status, Usuario
 from app.models.base import agora_utc
 from app.schemas.chamados import (
     Aba,
+    AgendaItem,
+    AgendamentoCriar,
     AnexoOut,
+    AprovacaoCancelar,
+    AprovacaoDecidir,
+    AprovacaoOut,
+    AprovacaoPedir,
     ChamadoAlterar,
     ChamadoCriar,
     ChamadoDetalhe,
@@ -24,11 +31,17 @@ from app.schemas.chamados import (
     ComentarioCriar,
     ComentarioOut,
     Contadores,
+    Desagendar,
     InteracaoCriar,
     InteracaoOut,
+    MinhaAprovacao,
+    MinhasAprovacoes,
     Pagina,
+    SlaResumo,
 )
+from app.services import aprovacoes as fluxo_aprovacao
 from app.services import chamados as regras
+from app.services import sla as sla_servico
 from app.services.chamados import ENCERRADOS, RegraViolada, garantir_acesso
 
 router = APIRouter(prefix="/chamados", tags=["Chamados"])
@@ -99,9 +112,15 @@ def listar(
     anexos = dict(db.execute(select(Anexo.chamado_id, func.count())
                              .where(Anexo.chamado_id.in_(ids)).group_by(Anexo.chamado_id)).all())
 
+    operador = eh_operador(usuario)
+    calendario = sla_servico.carregar_calendario(db) if operador else None
+    agora = agora_utc()
     itens = []
     for c in chamados:
         item = ChamadoItem.model_validate(c)
+        if calendario:
+            resumo = sla_servico.resumo(c, agora, calendario)
+            item.sla_resumo = SlaResumo.model_validate(resumo) if resumo else None
         item.total_interacoes = interacoes.get(c.id, 0)
         item.total_anexos = anexos.get(c.id, 0)
         itens.append(item)
@@ -145,16 +164,30 @@ def _detalhe(db: Session, chamado: Chamado, usuario: Usuario) -> ChamadoDetalhe:
     anexos = [a for a in chamado.anexos if a.interacao_id is None or a.interacao_id in ids_visiveis]
 
     dados = {campo: getattr(chamado, campo) for campo in ChamadoDetalhe.model_fields
-             if hasattr(chamado, campo) and campo not in ("interacoes", "anexos", "comentarios", "logs")}
+             if hasattr(chamado, campo)
+             and campo not in ("interacoes", "anexos", "comentarios", "logs", "campos_extras", "sla_resumo",
+                               "aprovacoes")}
     return ChamadoDetalhe.model_validate({
         **dados,
         "total_interacoes": len(interacoes),
         "total_anexos": len(anexos),
         "interacoes": interacoes,
         "anexos": anexos,
+        "campos_extras": regras.respostas_campos_extras(chamado),
+        "aprovacoes": _aprovacoes(chamado),
+        "sla_resumo": sla_servico.resumo(chamado, agora_utc(), sla_servico.carregar_calendario(db)) if operador else None,
         "comentarios": sorted(chamado.comentarios, key=lambda c: c.criado_em, reverse=True) if operador else [],
         "logs": sorted(chamado.logs, key=lambda l: (l.criado_em, l.id), reverse=True) if operador else [],
     }, from_attributes=True)
+
+
+def _aprovacao_out(a: Aprovacao, vez: set[int]) -> AprovacaoOut:
+    return AprovacaoOut.model_validate(a).model_copy(update={"na_vez": a.id in vez})
+
+
+def _aprovacoes(chamado: Chamado) -> list[AprovacaoOut]:
+    vez = {a.id for a in fluxo_aprovacao.na_vez(chamado)}
+    return [_aprovacao_out(a, vez) for a in sorted(chamado.aprovacoes, key=lambda a: (a.criado_em, a.ordem, a.id))]
 
 
 # ---------------------------------------------------------------------------
@@ -168,9 +201,36 @@ def interagir(id_: int, dados: InteracaoCriar, db: DB, usuario: UsuarioAtual):
 
     Operador: pode também mudar `status_id` (finalizar exige `causa_id`),
     transferir (`transferir_grupo_id` / `transferir_operador_id`), registrar tempo,
-    terceiro, agendamento e usar uma frase pronta. `publica: false` = nota interna.
+    terceiro, agendamento e usar uma frase pronta. `publica: false` = comentário interno.
     """
     return regras.registrar_interacao(db, _carregar(db, id_, usuario), dados, usuario)
+
+
+@router.put("/{id_}/agendamento", response_model=InteracaoOut, summary="Agendar ou remarcar o atendimento")
+def agendar(id_: int, dados: AgendamentoCriar, db: DB, usuario: OperadorAtual):
+    return regras.agendar(db, _carregar(db, id_, usuario), dados, usuario)
+
+
+@router.post("/{id_}/agendamento/desmarcar", response_model=InteracaoOut, summary="Desmarcar o agendamento")
+def desagendar(id_: int, dados: Desagendar, db: DB, usuario: OperadorAtual):
+    return regras.desagendar(db, _carregar(db, id_, usuario), dados, usuario)
+
+
+@router.post("/{id_}/aprovacoes", response_model=InteracaoOut, status_code=status.HTTP_201_CREATED,
+             summary="Pedir aprovação")
+def pedir_aprovacao(id_: int, dados: AprovacaoPedir, db: DB, usuario: OperadorAtual):
+    """Chamado vai para "Aguardando Aprovação" (pausa o SLA) até todos aprovarem ou alguém reprovar."""
+    return fluxo_aprovacao.pedir(db, _carregar(db, id_, usuario), dados, usuario)
+
+
+@router.post("/{id_}/aprovacoes/decidir", response_model=InteracaoOut, summary="Aprovar ou reprovar (o aprovador)")
+def decidir_aprovacao(id_: int, dados: AprovacaoDecidir, db: DB, usuario: UsuarioAtual):
+    return fluxo_aprovacao.decidir(db, _carregar(db, id_, usuario), dados, usuario)
+
+
+@router.post("/{id_}/aprovacoes/cancelar", response_model=InteracaoOut, summary="Cancelar o pedido de aprovação")
+def cancelar_aprovacao(id_: int, dados: AprovacaoCancelar, db: DB, usuario: OperadorAtual):
+    return fluxo_aprovacao.cancelar(db, _carregar(db, id_, usuario), dados, usuario)
 
 
 @router.post("/{id_}/assumir", response_model=ChamadoDetalhe, summary="Assumir o chamado (operador)")
@@ -254,3 +314,57 @@ def baixar_anexo(id_: int, db: DB, usuario: UsuarioAtual):
     if not Path(anexo.caminho).is_file():
         raise HTTPException(status.HTTP_410_GONE, "O arquivo não está mais disponível no servidor.")
     return FileResponse(anexo.caminho, media_type=anexo.content_type, filename=anexo.nome_arquivo)
+
+
+# ---------------------------------------------------------------------------
+# Agenda (operadores)
+# ---------------------------------------------------------------------------
+
+agenda_router = APIRouter(prefix="/agenda", tags=["Agenda"])
+
+
+@agenda_router.get("", response_model=list[AgendaItem], summary="Atendimentos agendados num período")
+def agenda(
+    db: DB,
+    usuario: OperadorAtual,
+    de: datetime = Query(..., description="Início do período (com fuso, ex.: 2026-12-14T00:00:00-03:00)"),
+    ate: datetime = Query(..., description="Fim do período (exclusivo)"),
+    escopo: Literal["meus", "equipe", "todos"] = "equipe",
+):
+    filtros = [Chamado.agendamento_inicio.is_not(None),
+               Chamado.agendamento_inicio < regras._utc(ate),
+               func.coalesce(Chamado.agendamento_fim, Chamado.agendamento_inicio) >= regras._utc(de)]
+    if escopo == "meus":
+        filtros.append(Chamado.operador_id == usuario.id)
+    elif escopo == "equipe":
+        grupos = [g.id for g in usuario.grupos]
+        filtros.append(or_(Chamado.operador_id == usuario.id, Chamado.grupo_id.in_(grupos)))
+    chamados = db.scalars(select(Chamado).where(*filtros).order_by(Chamado.agendamento_inicio)).all()
+    return [AgendaItem.model_validate(c) for c in chamados]
+
+
+# ---------------------------------------------------------------------------
+# Minhas aprovações (qualquer perfil: gerente de loja também aprova)
+# ---------------------------------------------------------------------------
+
+aprovacoes_router = APIRouter(prefix="/aprovacoes", tags=["Aprovações"])
+
+
+@aprovacoes_router.get("", response_model=MinhasAprovacoes, summary="Aprovações pedidas a mim")
+def minhas_aprovacoes(db: DB, usuario: UsuarioAtual,
+                      situacao: Literal["pendentes", "decididas"] = "pendentes", limite: int = Query(50, le=200)):
+    """`pendentes` = esperando a minha decisão (inclui as que ainda não estão na minha vez, em sequência)."""
+    filtro = Aprovacao.decisao.is_(None) if situacao == "pendentes" else Aprovacao.decisao.is_not(None)
+    ordem = Aprovacao.criado_em.desc() if situacao == "pendentes" else Aprovacao.decidido_em.desc()
+    linhas = db.scalars(select(Aprovacao).where(Aprovacao.aprovador_id == usuario.id, filtro)
+                        .order_by(ordem).limit(limite)).all()
+    itens = []
+    for a in linhas:
+        vez = {x.id for x in fluxo_aprovacao.na_vez(a.chamado)}
+        pedido = next((i for i in reversed(a.chamado.interacoes)
+                       if i.texto and i.texto.startswith("Aprovação pedida")), None)
+        itens.append(MinhaAprovacao(chamado=ChamadoItem.model_validate(a.chamado), aprovacao=_aprovacao_out(a, vez),
+                                    pedido_por=pedido.autor.nome if pedido else a.chamado.aberto_por.nome))
+    total = db.scalar(select(func.count()).select_from(Aprovacao)
+                      .where(Aprovacao.aprovador_id == usuario.id, Aprovacao.decisao.is_(None)))
+    return MinhasAprovacoes(itens=itens, pendentes=total)

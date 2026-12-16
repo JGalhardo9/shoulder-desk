@@ -6,7 +6,7 @@ from sqlalchemy import Boolean, FetchedValue, ForeignKey, Integer, SmallInteger,
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, CharEnum, DataHora, IdLongo, RowVersion, TextoLongo, TinyInt, agora_utc
-from app.models.catalogo import AutoCategoria
+from app.models.catalogo import AutoCategoria, CampoExtra
 from app.models.classificacao import (
     Canal,
     Categoria,
@@ -64,10 +64,11 @@ class Chamado(Base):
 
     # SLA
     sla_id: Mapped[int | None] = mapped_column(ForeignKey("desk.Sla.id"))
-    sla1_expira_em: Mapped[datetime | None] = mapped_column(DataHora)  # prazo do 1º atendimento
-    sla2_expira_em: Mapped[datetime | None] = mapped_column(DataHora)  # prazo de solução
-    sla1_violado: Mapped[bool] = mapped_column(Boolean, default=False)
-    sla2_violado: Mapped[bool] = mapped_column(Boolean, default=False)
+    sla_expira_em: Mapped[datetime | None] = mapped_column(DataHora)  # prazo do chamado (None enquanto pausado)
+    sla_violado: Mapped[bool] = mapped_column(Boolean, default=False)
+    # pausa: status "pausado" ou chamado encerrado. O tempo pausado (em minutos úteis) empurra os prazos.
+    sla_pausado_em: Mapped[datetime | None] = mapped_column(DataHora)
+    sla_minutos_pausado: Mapped[int] = mapped_column(Integer, default=0)
 
     # agenda
     agendamento_inicio: Mapped[datetime | None] = mapped_column(DataHora)
@@ -110,6 +111,18 @@ class Chamado(Base):
     anexos: Mapped[list["Anexo"]] = relationship(back_populates="chamado")
     aprovacoes: Mapped[list["Aprovacao"]] = relationship(back_populates="chamado", order_by="Aprovacao.ordem")
     logs: Mapped[list["ChamadoLog"]] = relationship(back_populates="chamado")
+    campos_extras: Mapped[list["ChamadoCampoExtra"]] = relationship(back_populates="chamado")
+
+
+class ChamadoCampoExtra(Base):
+    """Resposta a um campo extra, dada ao abrir o chamado."""
+
+    chamado_id: Mapped[int] = mapped_column(ForeignKey("desk.Chamado.id"), primary_key=True, autoincrement=False)
+    campo_extra_id: Mapped[int] = mapped_column(ForeignKey("desk.CampoExtra.id"), primary_key=True, autoincrement=False)
+    valor: Mapped[str] = mapped_column(TextoLongo)  # lista múltipla: uma opção por linha
+
+    chamado: Mapped[Chamado] = relationship(back_populates="campos_extras")
+    campo: Mapped[CampoExtra] = relationship()
 
 
 class Interacao(Base):
@@ -211,3 +224,20 @@ class ChamadoLog(Base):
 
     chamado: Mapped[Chamado] = relationship(back_populates="logs")
     usuario: Mapped[Usuario | None] = relationship()
+
+
+class Notificacao(Base):
+    """Aviso para uma pessoa (o sino no topo): resposta, transferência, menção, SLA vencido..."""
+
+    id: Mapped[int] = mapped_column(IdLongo, primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("desk.Usuario.id"))  # quem recebe
+    chamado_id: Mapped[int] = mapped_column(ForeignKey("desk.Chamado.id"))
+    autor_id: Mapped[int | None] = mapped_column(ForeignKey("desk.Usuario.id"))  # None = sistema
+    tipo: Mapped[str] = mapped_column(String(30))  # NOVO_CHAMADO, RESPOSTA, STATUS, TRANSFERENCIA...
+    texto: Mapped[str] = mapped_column(Unicode(300))
+    criado_em: Mapped[datetime] = mapped_column(DataHora, default=agora_utc)
+    lida_em: Mapped[datetime | None] = mapped_column(DataHora)
+    visto_em: Mapped[datetime | None] = mapped_column(DataHora)  # apareceu no sino aberto (apaga a bolinha)
+
+    chamado: Mapped[Chamado] = relationship()
+    autor: Mapped[Usuario | None] = relationship(foreign_keys=[autor_id])

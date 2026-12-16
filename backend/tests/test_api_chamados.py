@@ -1,5 +1,6 @@
 """API de chamados. Usuários da carga inicial: 1 = admin, 2 = operador (grupo Sistemas), 3 = loja.
-Auto-categorias: 1 = Linx/Sistemas (Baixa x Média), 2 = Caixas/Redes Lojas (Alta x Alta)."""
+Auto-categorias: 1 = Linx/Sistemas (Baixa x Média), 2 = Caixas/Redes Lojas (Alta x Alta),
+3 = Programas/Software (4 campos extras de TI), 4 = Cabine Compras (6 campos), 5 = Cabine Venda (1 lista obrigatória)."""
 
 import re
 
@@ -26,6 +27,9 @@ def abrir(client, headers=LOJA, **dados):
     r = client.post("/api/chamados", json=corpo, headers=headers)
     assert r.status_code == 201, r.text
     return r.json()
+
+
+ANDAMENTO = 2  # status "Andamento" do seed
 
 
 def interagir(client, chamado_id, headers=OPERADOR, esperado=201, **dados):
@@ -86,11 +90,20 @@ def test_abrir_exige_assunto_ou_catalogo(client):
 
 
 def test_abrir_com_assunto_livre_fica_sem_classificacao(client):
-    c = abrir(client, auto_categoria_id=None, assunto="Impressora sem tinta", grupo_id=1)
-    assert c["grupo"] is None  # solicitante não classifica: grupo_id ignorado
+    c = abrir(client, auto_categoria_id=None, assunto="Impressora sem tinta")
+    assert c["grupo"] is None
     assert c["prioridade"]["nome"] == "Planejada"  # baixa x baixa
     nao_cat = client.get("/api/chamados", params={"aba": "nao_categorizados"}, headers=OPERADOR).json()
     assert [i["id"] for i in nao_cat["itens"]] == [c["id"]]
+
+
+def test_assunto_livre_vai_para_a_area_escolhida(client):
+    c = abrir(client, auto_categoria_id=None, assunto="Impressora sem tinta", grupo_id=1, categoria_id=1)
+    assert c["grupo"]["id"] == 1
+    assert c["categoria"] is None  # o resto da classificação continua com o operador
+    # com assunto do catálogo, quem manda é o assunto
+    c = abrir(client, grupo_id=6)
+    assert c["grupo"]["id"] != 6
 
 
 def test_operador_abre_em_nome_da_loja(client):
@@ -101,6 +114,56 @@ def test_operador_abre_em_nome_da_loja(client):
     assert c["prioridade"]["nome"] == "Planejada"  # informado sobrepõe o catálogo
     # e a loja enxerga o chamado
     assert detalhe(client, c["id"], LOJA)["id"] == c["id"]
+
+
+def _campos(client, ac_id):
+    item = next(i for i in client.get("/api/catalogo", headers=LOJA).json() if i["id"] == ac_id)
+    return {c["nome"]: c["id"] for c in item["campos_extras"]}
+
+
+def _post(client, corpo, headers=LOJA):
+    return client.post("/api/chamados", json={"descricao": "x"} | corpo, headers=headers)
+
+
+def test_campos_extras_gravados_e_devolvidos_na_ordem(client):
+    c = _campos(client, 4)
+    respostas = {c["Número do pedido"]: " 123 ", c["Data de Vencimento"]: "2026-12-30",
+                 c["Solicitação (Compra/Risco)"]: "Projeto", c["Informe a quantidade de documentos em anexo"]: "2"}
+    r = _post(client, {"auto_categoria_id": 4, "campos_extras": {str(k): v for k, v in respostas.items()}})
+    assert r.status_code == 201, r.text
+    valores = [(x["nome"], x["valor"]) for x in r.json()["campos_extras"]]
+    assert valores == [("Data de Vencimento", "2026-12-30"), ("Informe a quantidade de documentos em anexo", "2"),
+                       ("Solicitação (Compra/Risco)", "Projeto"), ("Número do pedido", "123")]
+    # a loja vê as próprias respostas
+    assert len(detalhe(client, r.json()["id"], headers=LOJA)["campos_extras"]) == 4
+
+
+@pytest.mark.parametrize("ac_id, campo, valor, trecho", [
+    (5, "Tipo de Solicitação - Faturamento", None, "Preencha o campo"),
+    (5, "Tipo de Solicitação - Faturamento", "Serviço", "não é uma opção"),
+    (5, "Tipo de Solicitação - Faturamento", ["Ativo", "Outros"], "aceita um só valor"),
+    (4, "Data de Vencimento", "30/12/2026", "Data inválida"),
+    (3, "Contato telefônico", "11 9999-0000", "só números"),
+])
+def test_campos_extras_invalidos(client, ac_id, campo, valor, trecho):
+    c = _campos(client, ac_id)
+    respostas = {} if valor is None else {str(c[campo]): valor}
+    r = _post(client, {"auto_categoria_id": ac_id, "campos_extras": respostas})
+    assert r.status_code == 422 and trecho in r.text, r.text
+
+
+def test_campo_extra_de_outro_assunto_recusado(client):
+    alheio = _campos(client, 4)["Fornecedor"]
+    r = _post(client, {"auto_categoria_id": 3, "campos_extras": {str(alheio): "ACME"}})
+    assert r.status_code == 422 and "não pertencem ao assunto" in r.text
+    r = _post(client, {"assunto": "Livre", "campos_extras": {str(alheio): "ACME"}})
+    assert r.status_code == 422
+
+
+def test_campos_extras_vazios_nao_sao_gravados(client):
+    c = _campos(client, 3)
+    r = _post(client, {"auto_categoria_id": 3, "campos_extras": {str(c["Nome do Solicitante"]): "  "}})
+    assert r.status_code == 201 and r.json()["campos_extras"] == []
 
 
 def test_catalogo_inexistente(client):
@@ -173,13 +236,13 @@ def test_primeira_resposta_marca_primeiro_atendimento(client):
     c = abrir(client)
     interagir(client, c["id"], texto="nota", publica=False)
     assert detalhe(client, c["id"])["primeiro_atendimento_em"] is None  # nota interna não conta
-    interagir(client, c["id"], texto="Estamos verificando")
+    interagir(client, c["id"], texto="Estamos verificando", status_id=ANDAMENTO)
     assert detalhe(client, c["id"])["primeiro_atendimento_em"] is not None
 
 
 def test_nota_interna_invisivel_para_loja(client):
     c = abrir(client)
-    interagir(client, c["id"], texto="pública")
+    interagir(client, c["id"], texto="pública", status_id=ANDAMENTO)
     interagir(client, c["id"], texto="interna", publica=False)
     assert [i["texto"] for i in detalhe(client, c["id"], LOJA)["interacoes"]] == ["pública"]
     assert len(detalhe(client, c["id"])["interacoes"]) == 2
@@ -187,7 +250,7 @@ def test_nota_interna_invisivel_para_loja(client):
 
 def test_frase_pronta_preenche_texto(client):
     c = abrir(client)
-    i = interagir(client, c["id"], frase_pronta_id=1)
+    i = interagir(client, c["id"], frase_pronta_id=1, status_id=ANDAMENTO)
     assert i["texto"].startswith("Olá! Estamos aguardando")
 
 
@@ -221,7 +284,7 @@ def test_finalizar_exige_causa_e_bloqueia_loja(client):
 
 def test_fcr_falso_quando_ja_houve_resposta(client):
     c = abrir(client)
-    interagir(client, c["id"], texto="Verificando")
+    interagir(client, c["id"], texto="Verificando", status_id=ANDAMENTO)
     interagir(client, c["id"], status_id=_id(client, "status", "Resolvido"),
               causa_id=_id(client, "causas", "Melhoria"))
     assert detalhe(client, c["id"])["resolvido_primeiro_contato"] is False
@@ -250,7 +313,7 @@ def test_cancelar(client):
 def test_status_desativado_recusado(client):
     c = abrir(client)
     pendente = _id(client, "status", "Pendente")
-    client.patch(f"/api/status/{pendente}", json={"ativo": False})
+    assert client.patch(f"/api/status/{pendente}", json={"ativo": False}, headers=ADMIN).status_code == 200
     interagir(client, c["id"], esperado=422, status_id=pendente)
 
 
@@ -303,7 +366,7 @@ def test_reclassificar_recalcula_prioridade(client):
 def test_trocar_categoria_limpa_sub_categoria_de_outra(client):
     c = abrir(client, headers=OPERADOR, auto_categoria_id=None, assunto="Dúvida BI",
               categoria_id=_id(client, "categorias", "DÚVIDAS"))
-    bi = next(s["id"] for s in client.get("/api/sub-categorias").json() if s["nome"] == "BI")
+    bi = next(s["id"] for s in client.get("/api/sub-categorias", headers=ADMIN).json() if s["nome"] == "BI")
     client.patch(f"/api/chamados/{c['id']}", json={"sub_categoria_id": bi}, headers=OPERADOR)
     r = client.patch(f"/api/chamados/{c['id']}", json={"categoria_id": _id(client, "categorias", "Backlog")},
                      headers=OPERADOR)
@@ -368,3 +431,15 @@ def test_anexo_de_nota_interna_invisivel_para_loja(client):
 def test_anexo_de_chamado_alheio(client):
     c = abrir(client, headers=OPERADOR)
     assert _enviar(client, c["id"]).status_code == 404
+
+
+def test_resposta_do_operador_exige_status(client):
+    c = abrir(client)
+    r = interagir(client, c["id"], esperado=422, texto="Oi")
+    assert "status" in r["detail"]
+    # o mesmo status serve (fica como está); comentário interno e transferência não pedem
+    interagir(client, c["id"], texto="Oi", status_id=1)
+    assert detalhe(client, c["id"])["status"]["nome"] == "Aguardando Atendimento"
+    interagir(client, c["id"], texto="nota", publica=False)
+    # o solicitante continua respondendo sem status
+    interagir(client, c["id"], headers=LOJA, texto="Obrigado")

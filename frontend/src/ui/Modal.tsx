@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { BotaoIcone } from "@/ui/Botao";
+import { cn } from "@/ui/cn";
 import { DURACAO, EASE_ENTRADA, EASE_SAIDA, MOLA } from "@/ui/movimento";
 
 const FOCAVEIS = 'a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])';
@@ -14,15 +15,23 @@ const FOCAVEIS = 'a[href],button:not([disabled]),input:not([disabled]),select,te
  * foco no conteúdo; o painel cresce a partir de 96 % (não "pula" na tela).
  * Esc fecha, o foco fica preso dentro e volta para onde estava ao fechar.
  */
+const LARGURAS = { md: "max-w-md", lg: "max-w-2xl", xl: "max-w-5xl" } as const;
+
 export function Modal({
   aberto,
   aoFechar,
   titulo,
+  largura = "md",
+  rodape,
   children,
 }: {
   aberto: boolean;
   aoFechar: () => void;
   titulo: string;
+  /** md = confirmações e formulários curtos; xl = formulários grandes (ex.: abrir chamado) */
+  largura?: keyof typeof LARGURAS;
+  /** Fica fixo embaixo enquanto o conteúdo rola (botões de ação). */
+  rodape?: ReactNode;
   children: ReactNode;
 }) {
   const idTitulo = useId();
@@ -72,7 +81,7 @@ export function Modal({
   return createPortal(
     <AnimatePresence>
       {aberto && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[12vh]">
+        <div className={cn("fixed inset-0 z-50 flex items-start justify-center p-4", largura === "md" ? "pt-[12vh]" : "pt-[5vh]")}>
           <motion.div
             className="absolute inset-0 bg-black/50 backdrop-blur-sm"
             initial={{ opacity: 0 }}
@@ -85,12 +94,15 @@ export function Modal({
             role="dialog"
             aria-modal="true"
             aria-labelledby={idTitulo}
-            className="relative w-full max-w-md overflow-hidden rounded-2xl border border-borda bg-superficie shadow-2xl shadow-black/40"
+            className={cn(
+              "relative flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-2xl border border-borda bg-superficie shadow-2xl shadow-black/40",
+              LARGURAS[largura],
+            )}
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0, transition: MOLA }}
             exit={{ opacity: 0, scale: 0.97, y: 6, transition: { duration: DURACAO.micro, ease: EASE_ENTRADA } }}
           >
-            <div className="flex items-center justify-between border-b border-borda px-5 py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-borda px-5 py-4">
               <h2 id={idTitulo} className="text-base font-semibold">
                 {titulo}
               </h2>
@@ -98,7 +110,11 @@ export function Modal({
                 <IconX size={16} />
               </BotaoIcone>
             </div>
-            <div className="p-5">{children}</div>
+            {/* data-lenis-prevent: a rolagem suave da página não "rouba" a rolagem do modal */}
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5" data-lenis-prevent>
+              {children}
+            </div>
+            {rodape && <div className="flex shrink-0 items-center justify-end gap-3 border-t border-borda px-5 py-3.5">{rodape}</div>}
           </motion.div>
         </div>
       )}
