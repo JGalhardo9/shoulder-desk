@@ -77,7 +77,9 @@ export interface ChamadoItem {
   operador: Ref | null;
   criado_em: string;
   atualizado_em: string;
-  sla2_expira_em: string | null;
+  sla_expira_em: string | null;
+  /** só vem para operadores */
+  sla_resumo: SlaResumo | null;
   total_interacoes: number;
   total_anexos: number;
 }
@@ -145,7 +147,6 @@ export interface ChamadoDetalhe extends ChamadoItem {
   terceiro: Ref | null;
   chamado_pai_id: number | null;
   resolvido_primeiro_contato: boolean;
-  sla1_expira_em: string | null;
   agendamento_inicio: string | null;
   agendamento_fim: string | null;
   primeiro_atendimento_em: string | null;
@@ -153,6 +154,8 @@ export interface ChamadoDetalhe extends ChamadoItem {
   cancelado_em: string | null;
   interacoes: Interacao[];
   anexos: Anexo[];
+  campos_extras: CampoExtraValor[];
+  aprovacoes: Aprovacao[];
   comentarios: Comentario[];
   logs: LogChamado[];
 }
@@ -186,12 +189,180 @@ export interface ItemMatriz {
 }
 
 /** Item do catálogo (auto-categoria ativa) para abrir chamado. */
+/** T = texto, N = número, D = data, L = lista de opções */
+export type TipoCampo = "T" | "N" | "D" | "L";
+
+export interface CampoExtra {
+  id: number;
+  nome: string;
+  tipo: TipoCampo;
+  opcoes: string[];
+  multipla: boolean;
+  obrigatorio: boolean;
+  ajuda: string | null;
+  mascara: string | null;
+}
+
 export interface ItemCatalogo extends Ref {
   caminho: string[];
   descricao: string | null;
   catalogos: Ref[];
-  grupo: Ref;
+  /** área que resolve */
+  grupo: Ref & { descricao: string | null; icone: string | null };
+  /** setor da área (TI, Fiscal…); null = sem setor */
+  setor: (Ref & { descricao: string | null; icone: string | null; ordem: number }) | null;
   prioridade: PrioridadeRef;
   impacto: number;
   urgencia: number;
+  exige_anexo: boolean;
+  campos_extras: CampoExtra[];
+}
+
+export interface Repeticao {
+  abertos: number;
+  finalizados_recentes: number;
+  dias: number;
+}
+
+export interface CampoExtraValor {
+  id: number;
+  nome: string;
+  /** lista múltipla: uma opção por linha */
+  valor: string;
+}
+
+/* ---------- Indicadores (dashboard) ---------- */
+
+export interface PeriodoIndicador {
+  criados: number;
+  finalizados: number;
+}
+
+export interface FatiaIndicador {
+  id: number | null;
+  nome: string;
+  total: number;
+  cor: string | null;
+}
+
+export interface MembroEquipe {
+  id: number;
+  nome: string;
+  perfil: Perfil;
+  em_aberto: number;
+  atrasados: number;
+  resolvidos_30_dias: number;
+  tempo_medio_solucao_horas: number | null;
+  sla_cumprido_pct: number | null;
+}
+
+export interface Indicadores {
+  grupos_ids: number[];
+  membros: MembroEquipe[];
+  em_aberto: number;
+  meus: number;
+  na_fila: number;
+  nao_categorizados: number;
+  sla_vencido: number;
+  hoje: PeriodoIndicador;
+  ultimos_30_dias: PeriodoIndicador;
+  anteriores_30_dias: PeriodoIndicador;
+  tempo_medio_solucao_horas: number | null;
+  por_mes: ({ mes: string } & PeriodoIndicador)[];
+  por_status: FatiaIndicador[];
+  por_prioridade: FatiaIndicador[];
+  por_grupo: FatiaIndicador[];
+  principais_assuntos: FatiaIndicador[];
+}
+
+/* ---------- SLA ---------- */
+
+export type SituacaoSla = "no_prazo" | "em_risco" | "atrasado" | "pausado" | "cumprido" | "violado" | "cancelado";
+
+/** Prazo do chamado inteiro (abertura até a solução). */
+export interface SlaResumo {
+  nome: string;
+  /** prazo total, em minutos úteis */
+  minutos: number;
+  /** null enquanto pausado */
+  prazo: string | null;
+  cumprido_em: string | null;
+  /** negativo = atrasado; null = chamado encerrado */
+  restante_minutos: number | null;
+  pausado: boolean;
+  violado: boolean;
+  situacao: SituacaoSla;
+}
+
+export interface SlaPrazo {
+  id: number;
+  nome: string;
+  prioridade: { id: number; nome: string; cor: string | null };
+  minutos: number;
+  ativo: boolean;
+}
+
+export interface DiaExpediente {
+  dia_semana: number;
+  nome: string;
+  aberto: boolean;
+  inicio: string;
+  fim: string;
+}
+
+export interface Feriado {
+  id: number;
+  data: string;
+  nome: string;
+}
+
+export type TipoNotificacao =
+  | "NOVO_CHAMADO"
+  | "RESPOSTA"
+  | "STATUS"
+  | "COMENTARIO"
+  | "TRANSFERENCIA"
+  | "ASSUMIDO"
+  | "MENCAO"
+  | "SLA_VIOLADO"
+  | "APROVACAO";
+
+export interface Notificacao {
+  id: number;
+  tipo: TipoNotificacao;
+  texto: string;
+  chamado_id: number;
+  chamado_codigo: string;
+  chamado_assunto: string;
+  autor_nome: string | null;
+  criado_em: string;
+  lida: boolean;
+}
+
+export interface Notificacoes {
+  itens: Notificacao[];
+  nao_lidas: number;
+  /** chegaram depois da última vez que o sino foi aberto (a bolinha) */
+  nao_vistas: number;
+}
+
+export interface Aprovacao {
+  id: number;
+  aprovador: Ref;
+  ordem: number;
+  decisao: "A" | "R" | null; // null = pendente
+  justificativa: string | null;
+  criado_em: string;
+  decidido_em: string | null;
+  na_vez: boolean;
+}
+
+export interface MinhasAprovacoes {
+  itens: { chamado: ChamadoItem; aprovacao: Aprovacao; pedido_por: string | null }[];
+  pendentes: number;
+}
+
+export interface AgendaItem extends ChamadoItem {
+  agendamento_inicio: string;
+  agendamento_fim: string | null;
 }

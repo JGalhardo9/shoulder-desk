@@ -5,7 +5,8 @@ Erros de regra viram HTTP 4xx via RegraViolada.
 """
 
 import json
-from datetime import UTC, datetime
+import re
+from datetime import UTC, date, datetime
 
 from fastapi import HTTPException, status
 from sqlalchemy import exists, select
@@ -14,10 +15,12 @@ from sqlalchemy.orm import Session
 from app.codigo_chamado import gerar_codigo
 from app.models import (
     AutoCategoria,
+    CampoExtra,
     Canal,
     Categoria,
     Causa,
     Chamado,
+    ChamadoCampoExtra,
     ChamadoLog,
     Comentario,
     FormaAtendimento,
@@ -33,11 +36,21 @@ from app.models import (
     SubCategoria,
     Terceiro,
     Tipo,
+    TipoCampo,
     TipoOcorrencia,
     Usuario,
 )
 from app.models.base import agora_utc
-from app.schemas.chamados import ChamadoAlterar, ChamadoCriar, ComentarioCriar, InteracaoCriar
+from app.services import notificacoes
+from app.services import sla as sla_servico
+from app.schemas.chamados import (
+    AgendamentoCriar,
+    ChamadoAlterar,
+    ChamadoCriar,
+    ComentarioCriar,
+    Desagendar,
+    InteracaoCriar,
+)
 
 CANAL_PADRAO_SOLICITANTE = "Portal do Solicitante"
 CANAL_PADRAO_OPERADOR = "Internamente"
@@ -100,8 +113,10 @@ def registrar_log(db: Session, chamado: Chamado, usuario: Usuario | None, acao: 
 
 
 def garantir_acesso(chamado: Chamado | None, usuario: Usuario) -> Chamado:
-    """Solicitante só enxerga os próprios chamados (para ele, o dos outros "não existe")."""
-    if chamado is None or (not _eh_operador(usuario) and chamado.solicitante_id != usuario.id):
+    """Solicitante só enxerga os próprios chamados (para ele, o dos outros "não existe").
+    Quem foi chamado para aprovar também enxerga (a parte pública)."""
+    if chamado is None or (not _eh_operador(usuario) and chamado.solicitante_id != usuario.id
+                           and not any(a.aprovador_id == usuario.id for a in chamado.aprovacoes)):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Chamado não encontrado.")
     return chamado
 
@@ -124,6 +139,58 @@ def _validar_sub_categoria(db: Session, sub_categoria_id: int | None, categoria_
     sub = _buscar(db, SubCategoria, sub_categoria_id, "Sub-categoria")
     if categoria_id is not None and sub.categoria_id != categoria_id:
         raise RegraViolada("A sub-categoria não pertence à categoria informada.")
+
+
+# ---------------------------------------------------------------------------
+# Campos extras
+# ---------------------------------------------------------------------------
+
+def _valor_campo(campo: CampoExtra, bruto: str | list[str] | None) -> str | None:
+    """Confere a resposta de um campo extra e devolve o texto a gravar (None = vazio)."""
+    if isinstance(bruto, list):
+        if campo.tipo != TipoCampo.LISTA or not campo.multipla:
+            raise RegraViolada(f"O campo '{campo.nome}' aceita um só valor.")
+        valores = [v.strip() for v in bruto if v and v.strip()]
+    else:
+        valores = [bruto.strip()] if bruto and bruto.strip() else []
+
+    if not valores:  # a tela de abrir chamado não pede mais os campos extras: nenhum é exigido
+        return None
+
+    if campo.tipo == TipoCampo.LISTA:
+        opcoes = campo.lista_opcoes
+        for v in valores:
+            if v not in opcoes:
+                raise RegraViolada(f"'{v}' não é uma opção do campo '{campo.nome}'.")
+    elif campo.tipo == TipoCampo.NUMERO:
+        if not re.fullmatch(r"-?\d+([.,]\d+)?", valores[0]):
+            raise RegraViolada(f"O campo '{campo.nome}' aceita só números.")
+    elif campo.tipo == TipoCampo.DATA:
+        try:
+            date.fromisoformat(valores[0])
+        except ValueError:
+            raise RegraViolada(f"Data inválida no campo '{campo.nome}' (use AAAA-MM-DD).") from None
+    elif len(valores[0]) > 4000:
+        raise RegraViolada(f"O campo '{campo.nome}' passou de 4000 caracteres.")
+    return "\n".join(valores)
+
+
+def _gravar_campos_extras(chamado: Chamado, ac: AutoCategoria | None, respostas: dict[int, str | list[str]]) -> None:
+    campos = {c.id: c for c in ac.campos_ativos} if ac else {}
+    desconhecidos = set(respostas) - set(campos)
+    if desconhecidos:
+        raise RegraViolada(f"Campo(s) extra(s) que não pertencem ao assunto: {sorted(desconhecidos)}.")
+    for campo in campos.values():
+        valor = _valor_campo(campo, respostas.get(campo.id))
+        if valor is not None:
+            chamado.campos_extras.append(ChamadoCampoExtra(campo=campo, valor=valor))
+
+
+def respostas_campos_extras(chamado: Chamado) -> list[dict]:
+    """Respostas na ordem do formulário do assunto."""
+    ordem = {v.campo_extra_id: v.ordem for v in chamado.auto_categoria.campos} if chamado.auto_categoria else {}
+    respostas = sorted(chamado.campos_extras, key=lambda r: (ordem.get(r.campo_extra_id, 999), r.campo_extra_id))
+    return [{"id": r.campo_extra_id, "nome": r.campo.nome, "valor": r.valor} for r in respostas]
 
 
 # ---------------------------------------------------------------------------
@@ -168,6 +235,13 @@ def abrir_chamado(db: Session, dados: ChamadoCriar, usuario: Usuario) -> Chamado
         chamado.sub_categoria_id = ac.sub_categoria_id
         chamado.tipo_id = ac.tipo_id
 
+    # assunto livre: o solicitante pode dizer a área que resolve (escolhida no Criar Chamado)
+    if ac is None and not operador and dados.grupo_id is not None:
+        grupo = _buscar(db, Grupo, dados.grupo_id, "Grupo")
+        if not grupo.ativo:
+            raise RegraViolada("Esta área não está mais disponível.")
+        chamado.grupo_id = grupo.id
+
     # classificação manual: só operador
     if operador:
         manuais = {
@@ -189,10 +263,16 @@ def abrir_chamado(db: Session, dados: ChamadoCriar, usuario: Usuario) -> Chamado
     chamado.urgencia = dados.urgencia or (ac.urgencia if ac else Nivel.BAIXA)
     chamado.prioridade_id = calcular_prioridade(db, chamado.impacto, chamado.urgencia)
 
+    _gravar_campos_extras(chamado, ac, dados.campos_extras)
+    sla_servico.iniciar(db, chamado)
+
     db.add(chamado)
     db.flush()
     registrar_log(db, chamado, usuario, "CRIADO", codigo=chamado.codigo, canal=canal.nome,
                   grupo_id=chamado.grupo_id, prioridade_id=chamado.prioridade_id)
+    notificacoes.chamado_aberto(db, chamado, usuario)
+    from app.services import aprovacoes  # (import aqui: aprovacoes usa este módulo)
+    aprovacoes.pedir_na_abertura(db, chamado, usuario)
     db.commit()
     return chamado
 
@@ -216,15 +296,31 @@ def registrar_interacao(db: Session, chamado: Chamado, dados: InteracaoCriar, us
 
     texto = dados.texto
     frase = _buscar(db, FrasePronta, dados.frase_pronta_id, "Frase pronta")
+    if frase and frase.usuario_id != usuario.id:
+        raise RegraViolada("Frase pronta não encontrada.")  # frases são individuais
     if frase and not texto:
         texto = frase.texto
 
     if not texto and all(v is None for v in acoes_de_operador):
         raise RegraViolada("Nada a registrar: escreva uma mensagem ou escolha uma ação.")
 
+    # resposta do operador ao solicitante sempre diz em que pé o chamado fica (pode ser o mesmo status)
+    transferindo = dados.transferir_grupo_id is not None or dados.transferir_operador_id is not None
+    if operador and dados.publica and texto and dados.status_id is None and not transferindo:
+        raise RegraViolada("Escolha o status para responder o chamado.")
+
     novo_status = _buscar(db, Status, dados.status_id, "Status")
     if encerrado and (novo_status is None or novo_status.situacao in ENCERRADOS):
         raise RegraViolada("Chamado encerrado: para registrar algo, reabra mudando para um status aberto.")
+
+    # "Aguardando Aprovação" na resposta: precisa dizer quem aprova (se ainda não há pedido em andamento)
+    from app.services import aprovacoes  # (import aqui: aprovacoes usa este módulo)
+    aprovadores = None
+    if operador and novo_status is not None and novo_status.nome == aprovacoes.STATUS_AGUARDANDO:
+        if not aprovacoes.pendentes(chamado):
+            aprovadores = aprovacoes.validar_aprovadores(db, dados.aprovadores_ids or [], usuario)
+    elif dados.aprovadores_ids:
+        raise RegraViolada(f"Quem aprova só é informado com o status '{aprovacoes.STATUS_AGUARDANDO}'.")
 
     _buscar(db, FormaAtendimento, dados.forma_atendimento_id, "Forma de atendimento")
     interacao = Interacao(
@@ -235,6 +331,7 @@ def registrar_interacao(db: Session, chamado: Chamado, dados: InteracaoCriar, us
     agora = agora_utc()
 
     # --- status ---
+    anterior = None
     if novo_status is not None and novo_status.id != chamado.status_id:
         anterior = chamado.status
         if novo_status.situacao == SituacaoStatus.FINALIZADO:
@@ -260,6 +357,7 @@ def registrar_interacao(db: Session, chamado: Chamado, dados: InteracaoCriar, us
         interacao.status_anterior = anterior
         interacao.status = novo_status
         chamado.status = novo_status
+        sla_servico.mudou_status(db, chamado, anterior.situacao, novo_status.situacao, agora)
         registrar_log(db, chamado, usuario, "STATUS", de=anterior.nome, para=novo_status.nome)
     elif dados.causa_id is not None:
         raise RegraViolada("A causa só é informada ao finalizar o chamado.")
@@ -297,6 +395,9 @@ def registrar_interacao(db: Session, chamado: Chamado, dados: InteracaoCriar, us
 
     chamado.atualizado_em = agora
     db.add(interacao)
+    if aprovadores:
+        aprovacoes.pedir_na_resposta(db, chamado, aprovadores, dados.aprovacao_sequencial, usuario)
+    notificacoes.interacao(db, chamado, interacao, usuario, operador=operador, status_anterior=anterior)
     db.commit()
     return interacao
 
@@ -311,6 +412,7 @@ def assumir(db: Session, chamado: Chamado, usuario: Usuario) -> Chamado:
     if chamado.operador_id == usuario.id:
         return chamado
     registrar_log(db, chamado, usuario, "ASSUMIDO", operador_anterior_id=chamado.operador_id)
+    notificacoes.assumido(db, chamado, usuario, chamado.operador)
     chamado.operador = usuario
     chamado.atualizado_em = agora_utc()
     db.commit()
@@ -349,6 +451,7 @@ def alterar_classificacao(db: Session, chamado: Chamado, dados: ChamadoAlterar, 
         if nova != chamado.prioridade_id:
             antes["prioridade_id"], depois["prioridade_id"] = chamado.prioridade_id, nova
             chamado.prioridade_id = nova
+            sla_servico.trocar_prioridade(db, chamado, agora_utc())
 
     if depois:
         registrar_log(db, chamado, usuario, "CATEGORIZACAO", antes=antes, depois=depois)
@@ -366,5 +469,62 @@ def comentar(db: Session, chamado: Chamado, dados: ComentarioCriar, usuario: Usu
         mencionados.append(u)
     comentario = Comentario(chamado=chamado, autor=usuario, texto=dados.texto, mencionados=mencionados)
     db.add(comentario)
+    notificacoes.mencionados(db, chamado, usuario, mencionados)
     db.commit()
     return comentario
+
+
+# ---------------------------------------------------------------------------
+# Agenda
+# ---------------------------------------------------------------------------
+
+STATUS_AGENDAMENTO = "Agendamento"
+DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
+
+
+def quando(inicio: datetime, fim: datetime | None) -> str:
+    """Ex.: "qui, 18/12 das 14:00 às 15:30" (horário de Brasília)."""
+    i = sla_servico._local(inicio)
+    texto = f"{DIAS[i.weekday()]}, {i:%d/%m}"
+    if fim is None:
+        return f"{texto} às {i:%H:%M}"
+    f = sla_servico._local(fim)
+    if f.date() == i.date():
+        return f"{texto} das {i:%H:%M} às {f:%H:%M}"
+    return f"{texto} {i:%H:%M} até {DIAS[f.weekday()]}, {f:%d/%m} {f:%H:%M}"
+
+
+def agendar(db: Session, chamado: Chamado, dados: AgendamentoCriar, usuario: Usuario) -> Interacao:
+    """Marca (ou remarca) a data do atendimento. Fica registrado na conversa."""
+    inicio, fim = _utc(dados.inicio), _utc(dados.fim)
+    if chamado.status.situacao in ENCERRADOS:
+        raise RegraViolada("Chamado encerrado não pode ser agendado.")
+    status_id = chamado.status_id
+    if dados.mudar_status:
+        st = db.scalar(select(Status).where(Status.nome == STATUS_AGENDAMENTO, Status.ativo.is_(True)))
+        if st is None:
+            raise RegraViolada(f"Status '{STATUS_AGENDAMENTO}' não cadastrado ou inativo.")
+        status_id = st.id
+    verbo = "remarcado" if chamado.agendamento_inicio else "agendado"
+    texto = f"Atendimento {verbo} para {quando(inicio, fim)}."
+    if dados.observacao:
+        texto += f"\n{dados.observacao}"
+    return registrar_interacao(db, chamado, InteracaoCriar(
+        texto=texto, publica=dados.avisar_solicitante, status_id=status_id,
+        agendamento_inicio=inicio, agendamento_fim=fim,
+    ), usuario)
+
+
+def desagendar(db: Session, chamado: Chamado, dados: Desagendar, usuario: Usuario) -> Interacao:
+    if chamado.agendamento_inicio is None:
+        raise RegraViolada("Este chamado não tem agendamento.")
+    anterior = quando(chamado.agendamento_inicio, chamado.agendamento_fim)
+    registrar_log(db, chamado, usuario, "AGENDAMENTO_CANCELADO", inicio=chamado.agendamento_inicio,
+                  fim=chamado.agendamento_fim)
+    chamado.agendamento_inicio = chamado.agendamento_fim = None
+    texto = f"Agendamento de {anterior} desmarcado."
+    if dados.motivo:
+        texto += f"\n{dados.motivo}"
+    # continua no status em que está; o operador muda na resposta se precisar
+    return registrar_interacao(db, chamado, InteracaoCriar(
+        texto=texto, publica=dados.avisar_solicitante, status_id=chamado.status_id), usuario)

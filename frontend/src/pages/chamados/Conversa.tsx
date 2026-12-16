@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useCausas } from "@/api/opcoes";
 import type { Anexo, Cadastro, ChamadoDetalhe, Interacao } from "@/api/tipos";
 import { Avatar } from "@/layout/MenuUsuario";
-import { ChipAnexo } from "@/pages/chamados/Arquivos";
+import { ListaAnexos } from "@/pages/chamados/Arquivos";
 import { SeloStatus } from "@/pages/chamados/visual";
 import { cn } from "@/ui/cn";
 import { formatarDataHora, formatarMinutos, tempoRelativo } from "@/ui/formato";
@@ -76,7 +76,7 @@ function Mensagem({ i, anexos, doSolicitante, causas }: { i: Interacao; anexos: 
         {mudancas.map((e, n) => (
           <LinhaEvento key={n} icone={e.icone} autor={i.autor.nome} texto={e.texto} quando={n === 0 ? i.criado_em : undefined} />
         ))}
-        {anexos.length > 0 && <div className="flex flex-wrap gap-2 pl-8">{anexos.map((a) => <ChipAnexo key={a.id} anexo={a} />)}</div>}
+        <ListaAnexos anexos={anexos} className="pl-8" />
       </div>
     );
   }
@@ -102,12 +102,12 @@ function Mensagem({ i, anexos, doSolicitante, causas }: { i: Interacao; anexos: 
         >
           {!i.publica && (
             <span className="mb-1.5 flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-              <IconLock size={12} /> Nota interna · só a equipe vê
+              <IconLock size={12} /> Comentário interno · só a equipe vê
             </span>
           )}
           {i.texto}
         </div>
-        {anexos.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{anexos.map((a) => <ChipAnexo key={a.id} anexo={a} />)}</div>}
+        <ListaAnexos anexos={anexos} className="mt-2" />
         {mudancas.length > 0 && (
           <div className="mt-2.5 flex flex-col gap-2">
             {mudancas.map((e, n) => (
@@ -165,13 +165,18 @@ export function Conversa({ chamado }: { chamado: ChamadoDetalhe }) {
           </div>
         </div>
         <p className="mt-4 text-[15px] leading-relaxed whitespace-pre-wrap break-words">{chamado.descricao}</p>
-        {anexosDoPedido.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {anexosDoPedido.map((a) => (
-              <ChipAnexo key={a.id} anexo={a} />
+        {/* respostas do formulário do assunto (campos extras) */}
+        {chamado.campos_extras.length > 0 && (
+          <dl className="mt-4 grid gap-x-6 gap-y-2.5 rounded-xl bg-superficie-2 p-4 text-sm sm:grid-cols-2">
+            {chamado.campos_extras.map((c) => (
+              <div key={c.id} className="min-w-0">
+                <dt className="text-xs text-suave">{c.nome}</dt>
+                <dd className="mt-0.5 break-words whitespace-pre-line">{/^\d{4}-\d{2}-\d{2}$/.test(c.valor) ? c.valor.split("-").reverse().join("/") : c.valor}</dd>
+              </div>
             ))}
-          </div>
+          </dl>
         )}
+        <ListaAnexos anexos={anexosDoPedido} className="mt-4" />
       </section>
 
     </div>

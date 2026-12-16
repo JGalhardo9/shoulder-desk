@@ -7,6 +7,7 @@ import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "@/App";
+import { PortaoLogin } from "@/auth/PortaoLogin";
 import { UsuarioProvider } from "@/auth/UsuarioContexto";
 import { AvisosProvider } from "@/ui/Avisos";
 import { prefereMenosMovimento } from "@/ui/movimento";
@@ -36,9 +37,11 @@ createRoot(document.getElementById("root")!).render(
         <RolagemSuave>
           <QueryClientProvider client={queryClient}>
             <AvisosProvider>
-              <UsuarioProvider>
-                <App />
-              </UsuarioProvider>
+              <PortaoLogin>
+                <UsuarioProvider>
+                  <App />
+                </UsuarioProvider>
+              </PortaoLogin>
             </AvisosProvider>
           </QueryClientProvider>
         </RolagemSuave>

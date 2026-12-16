@@ -1,15 +1,31 @@
 import type { ReactNode } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { BrowserRouter, Route, Routes } from "react-router";
 
+import { ErroApi } from "@/api/client";
 import { useUsuario } from "@/auth/UsuarioContexto";
+import { SemAcesso } from "@/auth/SemAcesso";
 import { Carregando, ErroCarregar } from "@/components/Pagina";
 import { AppLayout } from "@/layout/AppLayout";
 import { CadastroSimples } from "@/pages/cadastros/CadastroSimples";
+import { ConfigSla } from "@/pages/cadastros/ConfigSla";
+import {
+  AutoCategorias,
+  CamposExtras,
+  FrasesProntas,
+  StatusCadastro,
+  SubCategorias,
+  Setores,
+  Grupos,
+  Unidades,
+} from "@/pages/cadastros/CadastrosEspeciais";
 import { ListaChamados } from "@/pages/chamados/ListaChamados";
-import { NovoChamado } from "@/pages/chamados/NovoChamado";
 import { TelaChamado } from "@/pages/chamados/TelaChamado";
+import { Acessos } from "@/pages/Acessos";
+import { Agenda } from "@/pages/Agenda";
+import { Aprovacoes } from "@/pages/Aprovacoes";
 import { Dashboard } from "@/pages/Dashboard";
-import { EmConstrucao, NaoEncontrado, SemPermissao } from "@/pages/EmConstrucao";
+import { Inicio } from "@/pages/Inicio";
+import { NaoEncontrado, SemPermissao } from "@/pages/EmConstrucao";
 
 /** Telas só de operador: o solicitante vê um aviso. (A API também bloqueia.) */
 function SoOperador({ children }: { children: ReactNode }) {
@@ -17,15 +33,24 @@ function SoOperador({ children }: { children: ReactNode }) {
   return ehOperador ? children : <SemPermissao />;
 }
 
-function Inicio() {
-  const { ehOperador } = useUsuario();
-  return ehOperador ? <Dashboard /> : <Navigate to="/chamados" replace />;
-}
+const CADASTROS_ESPECIAIS = {
+  setores: Setores,
+  grupos: Grupos,
+  "sub-categorias": SubCategorias,
+  status: StatusCadastro,
+  unidades: Unidades,
+  "campos-extras": CamposExtras,
+  "auto-categorias": AutoCategorias,
+  sla: ConfigSla,
+};
 
 export function App() {
-  const { carregando, erro } = useUsuario();
+  const { carregando, erro, modo, sair } = useUsuario();
 
   if (carregando) return <Carregando telaCheia />;
+  // entrou no Okta, mas o e-mail não está liberado (ou está bloqueado) em Acessos
+  if (erro instanceof ErroApi && erro.status === 403 && modo === "okta")
+    return <SemAcesso mensagem={erro.message} aoSair={sair} />;
   if (erro)
     return (
       <div className="flex h-dvh items-center justify-center p-4">
@@ -40,23 +65,68 @@ export function App() {
       <Routes>
         <Route element={<AppLayout />}>
           <Route index element={<Inicio />} />
+          <Route
+            path="frases-prontas"
+            element={
+              <SoOperador>
+                <FrasesProntas />
+              </SoOperador>
+            }
+          />
+          <Route
+            path="dashboard"
+            element={
+              <SoOperador>
+                <Dashboard />
+              </SoOperador>
+            }
+          />
+          <Route
+            path="acessos"
+            element={
+              <SoOperador>
+                <Acessos />
+              </SoOperador>
+            }
+          />
 
           {/* Chamados */}
-          <Route path="chamados" element={<ListaChamados />} />
-          <Route path="chamados/novo" element={<NovoChamado />} />
+          {/* "novo" é o modal de criação aberto sobre a lista: a mesma página, sem remontar */}
+          <Route path="chamados" element={<ListaChamados />}>
+            <Route path="novo" element={null} />
+          </Route>
           <Route path="chamados/:id" element={<TelaChamado />} />
-          <Route path="agenda" element={<SoOperador><EmConstrucao titulo="Agenda" parte="parte 12" /></SoOperador>} />
+          <Route path="aprovacoes" element={<Aprovacoes />} />
+          <Route
+            path="agenda"
+            element={
+              <SoOperador>
+                <Agenda />
+              </SoOperador>
+            }
+          />
 
           {/* Cadastros com campos próprios */}
-          {["sub-categorias", "status", "frases-prontas", "unidades", "auto-categorias"].map((r) => (
+          {Object.entries(CADASTROS_ESPECIAIS).map(([r, Tela]) => (
             <Route
               key={r}
               path={`cadastros/${r}`}
-              element={<SoOperador><EmConstrucao titulo="Cadastro" parte="parte 9" /></SoOperador>}
+              element={
+                <SoOperador>
+                  <Tela />
+                </SoOperador>
+              }
             />
           ))}
           {/* Cadastros simples: uma tela para todos */}
-          <Route path="cadastros/:recurso" element={<SoOperador><CadastroSimples /></SoOperador>} />
+          <Route
+            path="cadastros/:recurso"
+            element={
+              <SoOperador>
+                <CadastroSimples />
+              </SoOperador>
+            }
+          />
 
           <Route path="*" element={<NaoEncontrado />} />
         </Route>

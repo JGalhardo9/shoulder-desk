@@ -5,7 +5,6 @@ import {
   IconFilterOff,
   IconMessage2,
   IconPaperclip,
-  IconPlus,
   IconRefresh,
   IconSearch,
   IconX,
@@ -13,16 +12,18 @@ import {
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { api } from "@/api/client";
 import { useCadastroAtivo, usePrioridades, useStatus } from "@/api/opcoes";
 import type { Aba, ChamadoItem, Contadores, PaginaChamados } from "@/api/tipos";
 import { useUsuario } from "@/auth/UsuarioContexto";
 import { Bloco, Cartao, ErroCarregar, Pagina } from "@/components/Pagina";
+import { CriarChamado } from "@/pages/chamados/NovoChamado";
+import { SeloSla } from "@/pages/chamados/sla";
 import { Codigo, SeloPrioridade, SeloStatus } from "@/pages/chamados/visual";
 import { Abas } from "@/ui/Abas";
-import { BotaoIcone, BotaoLink } from "@/ui/Botao";
+import { BotaoIcone } from "@/ui/Botao";
 import { Campo } from "@/ui/Campo";
 import { cn } from "@/ui/cn";
 import { formatarDataHora, tempoRelativo } from "@/ui/formato";
@@ -32,13 +33,20 @@ import { Selecao } from "@/ui/Selecao";
 
 const TAMANHO = 30;
 
-const ABAS_OPERADOR: { valor: Aba; rotulo: string; contador?: keyof Contadores }[] = [
-  { valor: "em_aberto", rotulo: "Em aberto", contador: "em_aberto" },
+const ABAS_OPERADOR: {
+  valor: Aba;
+  rotulo: string;
+  contador?: keyof Contadores;
+}[] = [
   { valor: "meus", rotulo: "Meus chamados", contador: "meus" },
-  { valor: "na_fila", rotulo: "Na fila", contador: "na_fila" },
-  { valor: "nao_categorizados", rotulo: "Não categorizados", contador: "nao_categorizados" },
-  { valor: "encerrados", rotulo: "Encerrados" },
   { valor: "todos", rotulo: "Todos" },
+  { valor: "em_aberto", rotulo: "Em aberto", contador: "em_aberto" },
+  {
+    valor: "nao_categorizados",
+    rotulo: "Não categorizados",
+    contador: "nao_categorizados",
+  },
+  { valor: "encerrados", rotulo: "Encerrados" },
 ];
 
 const ABAS_SOLICITANTE: typeof ABAS_OPERADOR = [
@@ -58,12 +66,19 @@ const MENSAGEM_VAZIA: Record<Aba, string> = {
 
 function EsqueletoTabela() {
   return (
-    <div className="flex flex-col divide-y divide-borda" aria-busy="true" aria-label="Carregando">
+    <div
+      className="flex flex-col divide-y divide-borda"
+      aria-busy="true"
+      aria-label="Carregando"
+    >
       {Array.from({ length: 6 }).map((_, i) => (
         <div key={i} className="flex items-center gap-4 px-5 py-4">
           <div className="esqueleto h-4 w-24" />
           <div className="flex flex-1 flex-col gap-2">
-            <div className="esqueleto h-4" style={{ width: `${70 - i * 6}%` }} />
+            <div
+              className="esqueleto h-4"
+              style={{ width: `${70 - i * 6}%` }}
+            />
             <div className="esqueleto h-3 w-40" />
           </div>
           <div className="esqueleto hidden h-5 w-28 rounded-full md:block" />
@@ -74,23 +89,46 @@ function EsqueletoTabela() {
   );
 }
 
-function Linha({ c, i, ehOperador }: { c: ChamadoItem; i: number; ehOperador: boolean }) {
+function Linha({
+  c,
+  i,
+  ehOperador,
+}: {
+  c: ChamadoItem;
+  i: number;
+  ehOperador: boolean;
+}) {
   const navegar = useNavigate();
   return (
     <motion.tr
       layout="position"
       initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0, transition: { duration: DURACAO.entrada, ease: EASE_SAIDA, delay: Math.min(i, 12) * 0.025 } }}
-      exit={{ opacity: 0, transition: { duration: DURACAO.micro, ease: EASE_ENTRADA } }}
+      animate={{
+        opacity: 1,
+        y: 0,
+        transition: {
+          duration: DURACAO.entrada,
+          ease: EASE_SAIDA,
+          delay: Math.min(i, 12) * 0.025,
+        },
+      }}
+      exit={{
+        opacity: 0,
+        transition: { duration: DURACAO.micro, ease: EASE_ENTRADA },
+      }}
       onClick={(e) => {
         // a linha toda leva ao chamado (o link do assunto é o alvo acessível)
-        if (!(e.target as HTMLElement).closest("a")) navegar(`/chamados/${c.id}`);
+        if (!(e.target as HTMLElement).closest("a"))
+          navegar(`/chamados/${c.id}`);
       }}
       className="group cursor-pointer border-b border-borda transition-colors last:border-0 hover:bg-superficie-2/60"
     >
       <td className="py-3.5 pr-3 pl-5 align-top whitespace-nowrap">
         <Codigo codigo={c.codigo} className="block" />
-        <span className="mt-1 block text-[11px] text-suave/80" title={formatarDataHora(c.criado_em)}>
+        <span
+          className="mt-1 block text-[11px] text-suave/80"
+          title={formatarDataHora(c.criado_em)}
+        >
           {tempoRelativo(c.criado_em)}
         </span>
       </td>
@@ -103,11 +141,19 @@ function Linha({ c, i, ehOperador }: { c: ChamadoItem; i: number; ehOperador: bo
         </Link>
         <span className="mt-1 block truncate text-xs text-suave">
           {c.solicitante.nome}
-          {c.unidade && <> · {c.unidade.codigo} {c.unidade.nome}</>}
+          {c.unidade && (
+            <>
+              {" "}
+              · {c.unidade.codigo} {c.unidade.nome}
+            </>
+          )}
         </span>
       </td>
       <td className="hidden py-3.5 pr-4 align-top sm:table-cell">
         <SeloStatus status={c.status} />
+        {c.sla_resumo && (
+          <SeloSla resumo={c.sla_resumo} className="mt-1.5 flex w-fit" />
+        )}
       </td>
       <td className="hidden py-3.5 pr-4 align-top md:table-cell">
         <SeloPrioridade prioridade={c.prioridade} />
@@ -115,24 +161,39 @@ function Linha({ c, i, ehOperador }: { c: ChamadoItem; i: number; ehOperador: bo
       {ehOperador && (
         <td className="hidden max-w-44 py-3.5 pr-4 align-top text-xs lg:table-cell">
           {c.operador ? (
-            <span className="block truncate font-medium">{c.operador.nome}</span>
+            <span className="block truncate font-medium">
+              {c.operador.nome}
+            </span>
           ) : (
-            <span className="block text-amber-600 dark:text-amber-400">Na fila</span>
+            <span className="block text-amber-600 dark:text-amber-400">
+              Na fila
+            </span>
           )}
-          <span className="mt-1 block truncate text-suave">{c.grupo?.nome ?? "Sem grupo"}</span>
+          <span className="mt-1 block truncate text-suave">
+            {c.grupo?.nome ?? "Sem grupo"}
+          </span>
         </td>
       )}
-      <td className="hidden py-3.5 pr-4 align-top text-xs whitespace-nowrap text-suave xl:table-cell" title={formatarDataHora(c.atualizado_em)}>
+      <td
+        className="hidden py-3.5 pr-4 align-top text-xs whitespace-nowrap text-suave xl:table-cell"
+        title={formatarDataHora(c.atualizado_em)}
+      >
         {tempoRelativo(c.atualizado_em)}
       </td>
       <td className="py-3.5 pr-5 align-top">
         <span className="flex items-center justify-end gap-3 text-xs text-suave">
-          <span className="flex items-center gap-1" title={`${c.total_interacoes} interações`}>
+          <span
+            className="flex items-center gap-1"
+            title={`${c.total_interacoes} interações`}
+          >
             <IconMessage2 size={14} />
             {c.total_interacoes}
           </span>
           <span
-            className={cn("flex items-center gap-1", c.total_anexos === 0 && "opacity-40")}
+            className={cn(
+              "flex items-center gap-1",
+              c.total_anexos === 0 && "opacity-40",
+            )}
             title={`${c.total_anexos} anexos`}
           >
             <IconPaperclip size={14} />
@@ -149,9 +210,25 @@ export function ListaChamados() {
   const [params, setParams] = useSearchParams();
   const campoBusca = useRef<HTMLInputElement>(null);
 
+  // "Criar Chamado" abre por cima da lista; o endereço /chamados/novo leva direto à janela
+  const local = useLocation();
+  const irPara = useNavigate();
+  const criando = local.pathname.replace(/\/$/, "").endsWith("/chamados/novo");
+  // aberto pelo Início: fechar volta para o Início
+  const voltarPara = (local.state as { voltarPara?: string } | null)
+    ?.voltarPara;
+  const fecharCriacao = () =>
+    irPara(
+      voltarPara
+        ? { pathname: voltarPara }
+        : { pathname: "/chamados", search: local.search },
+      { replace: true },
+    );
+
   const abas = ehOperador ? ABAS_OPERADOR : ABAS_SOLICITANTE;
   const abaUrl = params.get("aba") as Aba | null;
-  const aba: Aba = abas.some((a) => a.valor === abaUrl) ? abaUrl! : "em_aberto";
+  const abaPadrao = abas[0].valor; // a primeira aba abre sem ?aba= na URL
+  const aba: Aba = abas.some((a) => a.valor === abaUrl) ? abaUrl! : abaPadrao;
   const pagina = Math.max(1, Number(params.get("pagina")) || 1);
   const filtros = {
     status_id: params.get("status_id") ?? "",
@@ -173,7 +250,8 @@ export function ListaChamados() {
   }
 
   useEffect(() => {
-    if ((params.get("busca") ?? "") !== buscaAtrasada) definir({ busca: buscaAtrasada || null });
+    if ((params.get("busca") ?? "") !== buscaAtrasada)
+      definir({ busca: buscaAtrasada || null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buscaAtrasada]);
 
@@ -181,7 +259,10 @@ export function ListaChamados() {
   useEffect(() => {
     function tecla(e: KeyboardEvent) {
       const alvo = e.target as HTMLElement;
-      if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(alvo.tagName)) {
+      if (
+        e.key === "/" &&
+        !["INPUT", "TEXTAREA", "SELECT"].includes(alvo.tagName)
+      ) {
         e.preventDefault();
         campoBusca.current?.focus();
       }
@@ -199,7 +280,13 @@ export function ListaChamados() {
     queryKey: ["chamados", "lista", aba, pagina, filtros, buscaAtrasada],
     queryFn: () =>
       api<PaginaChamados>("/chamados", {
-        params: { aba, pagina, tamanho: TAMANHO, busca: buscaAtrasada, ...filtros },
+        params: {
+          aba,
+          pagina,
+          tamanho: TAMANHO,
+          busca: buscaAtrasada,
+          ...filtros,
+        },
       }),
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
@@ -209,29 +296,35 @@ export function ListaChamados() {
   const grupos = useCadastroAtivo("grupos", ehOperador);
   const prioridades = usePrioridades();
 
-  const temFiltro = Boolean(filtros.status_id || filtros.grupo_id || filtros.prioridade_id || busca);
+  const temFiltro = Boolean(
+    filtros.status_id || filtros.grupo_id || filtros.prioridade_id || busca,
+  );
   const dados = lista.data;
-  const ultimaPagina = dados ? Math.max(1, Math.ceil(dados.total / TAMANHO)) : 1;
+  const ultimaPagina = dados
+    ? Math.max(1, Math.ceil(dados.total / TAMANHO))
+    : 1;
 
   return (
     <Pagina
       titulo={ehOperador ? "Chamados" : "Meus chamados"}
-      descricao={ehOperador ? "Clique num chamado para atender. Os filtros ficam no endereço da página." : "Acompanhe seus pedidos e responda ao atendimento."}
-      acoes={
-        <BotaoLink to="/chamados/novo" variante="primario" icone={<IconPlus size={16} />}>
-          Abrir chamado
-        </BotaoLink>
+      descricao={
+        ehOperador
+          ? "Clique num chamado para atender. Os filtros ficam no endereço da página."
+          : "Acompanhe seus pedidos e responda ao atendimento."
       }
     >
       <Bloco>
         <Abas
           rotulo="Visões da lista"
           valor={aba}
-          aoMudar={(v) => definir({ aba: v === "em_aberto" ? null : v })}
+          aoMudar={(v) => definir({ aba: v === abaPadrao ? null : v })}
           abas={abas.map((a) => ({
             valor: a.valor,
             rotulo: a.rotulo,
-            total: a.contador && contadores.data ? (contadores.data[a.contador] as number) : undefined,
+            total:
+              a.contador && contadores.data
+                ? (contadores.data[a.contador] as number)
+                : undefined,
           }))}
         />
       </Bloco>
@@ -247,11 +340,18 @@ export function ListaChamados() {
           className="w-full sm:w-80"
           direita={
             busca ? (
-              <button type="button" aria-label="Limpar busca" onClick={() => setBusca("")} className="rounded-md p-0.5 text-suave hover:text-texto">
+              <button
+                type="button"
+                aria-label="Limpar busca"
+                onClick={() => setBusca("")}
+                className="rounded-md p-0.5 text-suave hover:text-texto"
+              >
                 <IconX size={14} />
               </button>
             ) : (
-              <kbd className="rounded-md border border-borda px-1.5 text-[10px] text-suave">/</kbd>
+              <kbd className="rounded-md border border-borda px-1.5 text-[10px] text-suave">
+                /
+              </kbd>
             )
           }
         />
@@ -261,7 +361,10 @@ export function ListaChamados() {
           vazio="Todos os status"
           value={filtros.status_id}
           onChange={(e) => definir({ status_id: e.currentTarget.value })}
-          opcoes={(status.data ?? []).map((s) => ({ valor: s.id, rotulo: s.nome }))}
+          opcoes={(status.data ?? []).map((s) => ({
+            valor: s.id,
+            rotulo: s.nome,
+          }))}
         />
         <Selecao
           aria-label="Filtrar por prioridade"
@@ -269,7 +372,10 @@ export function ListaChamados() {
           vazio="Toda prioridade"
           value={filtros.prioridade_id}
           onChange={(e) => definir({ prioridade_id: e.currentTarget.value })}
-          opcoes={(prioridades.data ?? []).map((p) => ({ valor: p.id, rotulo: p.nome }))}
+          opcoes={(prioridades.data ?? []).map((p) => ({
+            valor: p.id,
+            rotulo: p.nome,
+          }))}
         />
         {ehOperador && (
           <Selecao
@@ -278,7 +384,10 @@ export function ListaChamados() {
             vazio="Todos os grupos"
             value={filtros.grupo_id}
             onChange={(e) => definir({ grupo_id: e.currentTarget.value })}
-            opcoes={(grupos.data ?? []).map((g) => ({ valor: g.id, rotulo: g.nome }))}
+            opcoes={(grupos.data ?? []).map((g) => ({
+              valor: g.id,
+              rotulo: g.nome,
+            }))}
           />
         )}
         <AnimatePresence>
@@ -291,7 +400,12 @@ export function ListaChamados() {
               transition={MOLA_VIVA}
               onClick={() => {
                 setBusca("");
-                definir({ status_id: null, grupo_id: null, prioridade_id: null, busca: null });
+                definir({
+                  status_id: null,
+                  grupo_id: null,
+                  prioridade_id: null,
+                  busca: null,
+                });
               }}
               className="flex h-10 items-center gap-1.5 rounded-xl px-3 text-xs text-suave hover:bg-superficie-2 hover:text-texto"
             >
@@ -302,13 +416,26 @@ export function ListaChamados() {
         <div className="ml-auto flex items-center gap-2 text-xs text-suave">
           {dados && (
             <span aria-live="polite">
-              {dados.total === 0 ? "0" : `${(pagina - 1) * TAMANHO + 1}–${Math.min(pagina * TAMANHO, dados.total)}`} de {dados.total}
+              {dados.total === 0
+                ? "0"
+                : `${(pagina - 1) * TAMANHO + 1}–${Math.min(pagina * TAMANHO, dados.total)}`}{" "}
+              de {dados.total}
             </span>
           )}
-          <BotaoIcone rotulo="Atualizar lista" onClick={() => { lista.refetch(); contadores.refetch(); }}>
+          <BotaoIcone
+            rotulo="Atualizar lista"
+            onClick={() => {
+              lista.refetch();
+              contadores.refetch();
+            }}
+          >
             <motion.span
               animate={lista.isFetching ? { rotate: 360 } : { rotate: 0 }}
-              transition={lista.isFetching ? { duration: 0.8, repeat: Infinity, ease: "linear" } : { duration: 0 }}
+              transition={
+                lista.isFetching
+                  ? { duration: 0.8, repeat: Infinity, ease: "linear" }
+                  : { duration: 0 }
+              }
             >
               <IconRefresh size={17} />
             </motion.span>
@@ -336,20 +463,43 @@ export function ListaChamados() {
                   transition={{ ...MOLA_VIVA, delay: 0.1 }}
                   className="flex size-14 items-center justify-center rounded-2xl bg-marca-500/12 text-marca-400"
                 >
-                  {temFiltro ? <IconFilterOff size={26} /> : <IconConfetti size={26} />}
+                  {temFiltro ? (
+                    <IconFilterOff size={26} />
+                  ) : (
+                    <IconConfetti size={26} />
+                  )}
                 </motion.span>
-                <p className="font-medium">{temFiltro ? "Nenhum chamado com esses filtros" : MENSAGEM_VAZIA[aba]}</p>
+                <p className="font-medium">
+                  {temFiltro
+                    ? "Nenhum chamado com esses filtros"
+                    : MENSAGEM_VAZIA[aba]}
+                </p>
               </motion.div>
             ) : (
-              <table className={cn("w-full text-sm transition-opacity", lista.isPlaceholderData && "opacity-60")}>
+              <table
+                className={cn(
+                  "w-full text-sm transition-opacity",
+                  lista.isPlaceholderData && "opacity-60",
+                )}
+              >
                 <thead>
                   <tr className="border-b border-borda text-left text-xs text-suave">
                     <th className="w-32 py-3 pr-3 pl-5 font-medium">Código</th>
                     <th className="w-full py-3 pr-4 font-medium">Assunto</th>
-                    <th className="hidden w-44 py-3 pr-4 font-medium sm:table-cell">Status</th>
-                    <th className="hidden w-32 py-3 pr-4 font-medium md:table-cell">Prioridade</th>
-                    {ehOperador && <th className="hidden w-44 py-3 pr-4 font-medium lg:table-cell">Distribuição</th>}
-                    <th className="hidden w-28 py-3 pr-4 font-medium whitespace-nowrap xl:table-cell">Alterado</th>
+                    <th className="hidden w-48 py-3 pr-4 font-medium sm:table-cell">
+                      {ehOperador ? "Status e SLA" : "Status"}
+                    </th>
+                    <th className="hidden w-32 py-3 pr-4 font-medium md:table-cell">
+                      Prioridade
+                    </th>
+                    {ehOperador && (
+                      <th className="hidden w-44 py-3 pr-4 font-medium lg:table-cell">
+                        Distribuição
+                      </th>
+                    )}
+                    <th className="hidden w-28 py-3 pr-4 font-medium whitespace-nowrap xl:table-cell">
+                      Alterado
+                    </th>
                     <th className="w-24 py-3 pr-5 text-right font-medium">
                       <span className="sr-only">Interações e anexos</span>
                     </th>
@@ -370,17 +520,30 @@ export function ListaChamados() {
 
       {dados && ultimaPagina > 1 && (
         <Bloco className="flex items-center justify-end gap-2 text-sm">
-          <BotaoIcone rotulo="Página anterior" disabled={pagina <= 1} onClick={() => definir({ pagina: String(pagina - 1) }, false)} className="disabled:opacity-30">
+          <BotaoIcone
+            rotulo="Página anterior"
+            disabled={pagina <= 1}
+            onClick={() => definir({ pagina: String(pagina - 1) }, false)}
+            className="disabled:opacity-30"
+          >
             <IconChevronLeft size={18} />
           </BotaoIcone>
           <span className="text-suave">
-            Página <strong className="text-texto">{pagina}</strong> de {ultimaPagina}
+            Página <strong className="text-texto">{pagina}</strong> de{" "}
+            {ultimaPagina}
           </span>
-          <BotaoIcone rotulo="Próxima página" disabled={pagina >= ultimaPagina} onClick={() => definir({ pagina: String(pagina + 1) }, false)} className="disabled:opacity-30">
+          <BotaoIcone
+            rotulo="Próxima página"
+            disabled={pagina >= ultimaPagina}
+            onClick={() => definir({ pagina: String(pagina + 1) }, false)}
+            className="disabled:opacity-30"
+          >
             <IconChevronRight size={18} />
           </BotaoIcone>
         </Bloco>
       )}
+
+      <CriarChamado aberto={criando} aoFechar={fecharCriacao} />
     </Pagina>
   );
 }

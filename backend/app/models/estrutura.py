@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, ForeignKey, String, Unicode
+from sqlalchemy import Boolean, ForeignKey, SmallInteger, String, Unicode
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, CharEnum, DataHora, agora_utc
@@ -33,12 +33,31 @@ class Usuario(Base):
     grupos: Mapped[list["Grupo"]] = relationship(secondary="desk.GrupoOperador", back_populates="operadores")
 
 
-class Grupo(Base):
-    """Grupo de atendimento (Sistemas, Redes Lojas...)."""
+class Setor(Base):
+    """Setor da empresa que atende chamados (TI, Fiscal, RH...). Agrupa as áreas (grupos)
+    no "Criar Chamado": o solicitante escolhe o setor, depois a área, depois o assunto."""
 
     id: Mapped[int] = mapped_column(primary_key=True)
     nome: Mapped[str] = mapped_column(Unicode(100), unique=True)
+    descricao: Mapped[str | None] = mapped_column(Unicode(300))  # o que o setor resolve
+    icone: Mapped[str | None] = mapped_column(String(30))  # nome de um ícone da tela (ex.: "computador")
+    ordem: Mapped[int] = mapped_column(SmallInteger, default=0)
     ativo: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    grupos: Mapped[list["Grupo"]] = relationship(back_populates="setor")
+
+
+class Grupo(Base):
+    """Grupo de atendimento, a "área" que resolve (Sistemas, Engenharia de Dados...)."""
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(Unicode(100), unique=True)
+    setor_id: Mapped[int | None] = mapped_column(ForeignKey("desk.Setor.id"))
+    descricao: Mapped[str | None] = mapped_column(Unicode(300))  # o que a área resolve
+    icone: Mapped[str | None] = mapped_column(String(30))  # imagem da equipe (nome de um ícone da tela)
+    ativo: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    setor: Mapped[Setor | None] = relationship(back_populates="grupos")
 
     operadores: Mapped[list["Usuario"]] = relationship(secondary="desk.GrupoOperador", back_populates="grupos")
 

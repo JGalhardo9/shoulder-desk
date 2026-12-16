@@ -1,10 +1,12 @@
 """Cadastros usados para classificar e priorizar chamados."""
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Unicode, UniqueConstraint
+from datetime import date
+
+from sqlalchemy import Boolean, ForeignKey, Integer, SmallInteger, String, Unicode, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import SCHEMA
-from app.models.base import Base, CharEnum, TinyInt
+from app.models.base import Base, CharEnum, SoData, TinyInt
 from app.models.enums import SituacaoStatus
 
 
@@ -102,13 +104,29 @@ class MatrizPrioridade(Base):
 
 
 class Sla(Base):
-    """Prazos por prioridade, em minutos úteis."""
+    """Prazo do chamado por prioridade, em minutos úteis."""
 
     id: Mapped[int] = mapped_column(primary_key=True)
     nome: Mapped[str] = mapped_column(Unicode(100))
     prioridade_id: Mapped[int] = mapped_column(TinyInt, ForeignKey("desk.Prioridade.id"))
-    minutos_primeiro_atendimento: Mapped[int] = mapped_column(Integer)
-    minutos_solucao: Mapped[int] = mapped_column(Integer)
+    minutos: Mapped[int] = mapped_column(Integer)  # prazo do chamado inteiro (abertura -> solução)
     ativo: Mapped[bool] = mapped_column(Boolean, default=True)
 
     prioridade: Mapped["Prioridade"] = relationship()
+
+
+class Expediente(Base):
+    """Horário de atendimento de cada dia da semana (horário de Brasília).
+    O SLA só corre dentro dele. Dia sem linha = sem expediente."""
+
+    dia_semana: Mapped[int] = mapped_column(TinyInt, primary_key=True, autoincrement=False)  # 0 = segunda ... 6 = domingo
+    inicio: Mapped[int] = mapped_column(SmallInteger)  # minutos desde 00:00 (480 = 08:00)
+    fim: Mapped[int] = mapped_column(SmallInteger)
+
+
+class Feriado(Base):
+    """Dia sem expediente: o SLA não corre."""
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    data: Mapped[date] = mapped_column(SoData, unique=True)
+    nome: Mapped[str] = mapped_column(Unicode(100))

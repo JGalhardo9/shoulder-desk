@@ -7,6 +7,7 @@ export function useAtualizarChamado(id: number) {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["chamado", id] }),
       queryClient.invalidateQueries({ queryKey: ["chamados"] }),
+      queryClient.invalidateQueries({ queryKey: ["aprovacoes"] }),
     ]);
 }
 

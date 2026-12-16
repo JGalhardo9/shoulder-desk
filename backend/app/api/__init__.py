@@ -1,11 +1,16 @@
 """Rotas da API. Tudo fica sob /api."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from app.api import cadastros_especiais, cadastros_simples, catalogo, chamados, usuarios
+from app.api import auth, cadastros_catalogo, eventos, cadastros_especiais, cadastros_simples, catalogo, chamados, frases, ia, indicadores, notificacoes, setores, sla, usuarios
 
 api_router = APIRouter(prefix="/api")
 
-for r in [chamados.router, chamados.anexos_router, catalogo.router, usuarios.router,
-          *cadastros_simples.routers, *cadastros_especiais.routers]:
+from app.api.usuario_atual import cadastro_protegido  # noqa: E402
+
+for r in [chamados.router, chamados.anexos_router, chamados.agenda_router, chamados.aprovacoes_router, auth.router, catalogo.router, eventos.router, frases.router, ia.router, indicadores.router, notificacoes.router, usuarios.router]:
     api_router.include_router(r)
+
+# cadastros: ler = qualquer usuário identificado; criar/alterar = administrador
+for r in [*cadastros_simples.routers, *cadastros_especiais.routers, *cadastros_catalogo.routers, *setores.routers, *sla.routers]:
+    api_router.include_router(r, dependencies=[Depends(cadastro_protegido)])

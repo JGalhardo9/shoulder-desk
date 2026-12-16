@@ -5,6 +5,26 @@ from app.api.cadastros_simples import CADASTROS_SIMPLES
 CAMINHOS_SIMPLES = [c[1] for c in CADASTROS_SIMPLES]
 
 
+@pytest.fixture(autouse=True)
+def como_admin(client):
+    """Cadastros só são alterados por administrador: estes testes entram como o Admin."""
+    client.headers.update({"X-Usuario-Id": "1"})
+
+
+@pytest.mark.parametrize("cab,codigo", [({}, 401), ({"X-Usuario-Id": "2"}, 403), ({"X-Usuario-Id": "3"}, 403)])
+def test_so_admin_altera_cadastros(client, cab, codigo):
+    client.headers.pop("X-Usuario-Id")
+    for metodo, url, corpo in [("post", "/api/categorias", {"nome": "Nova"}), ("patch", "/api/status/1", {"cor": "#000000"}),
+                               ("post", "/api/unidades", {"codigo": "77", "nome": "Loja 77"})]:
+        assert getattr(client, metodo)(url, json=corpo, headers=cab).status_code == codigo
+
+
+def test_qualquer_usuario_le_cadastros(client):
+    client.headers.pop("X-Usuario-Id")
+    assert client.get("/api/status", headers={"X-Usuario-Id": "3"}).status_code == 200
+    assert client.get("/api/status").status_code == 401
+
+
 # ----------------------------------------------------------------------------
 # Cadastros simples: o mesmo roteiro para todos
 # ----------------------------------------------------------------------------
@@ -45,8 +65,44 @@ def test_cadastro_simples_validacoes(client, caminho):
     assert client.patch(f"{url}/99999", json={"ativo": False}).status_code == 404
 
 
-def test_nao_existe_delete(client):
-    assert client.delete("/api/categorias/1").status_code == 405
+def _criar(client, rota, **dados):
+    r = client.post(f"/api/{rota}", json=dados)
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def test_apagar_cadastro_sem_uso(client):
+    cid = _criar(client, "causas", nome="Causa de teste")
+    assert client.delete(f"/api/causas/{cid}").status_code == 204
+    assert client.get(f"/api/causas/{cid}").status_code == 404
+
+
+def test_so_admin_apaga(client):
+    cid = _criar(client, "causas", nome="Causa de teste")
+    assert client.delete(f"/api/causas/{cid}", headers={"X-Usuario-Id": "2"}).status_code == 403
+
+
+def test_nao_apaga_o_que_esta_em_uso(client):
+    # categoria com sub-categorias e auto-categorias: explica onde está em uso
+    cat = next(c for c in client.get("/api/categorias").json() if c["nome"] == "TI - PAROU DE FUNCIONAR")
+    r = client.delete(f"/api/categorias/{cat['id']}")
+    assert r.status_code == 409
+    assert "auto-categoria" in r.json()["detail"] and "Desative" in r.json()["detail"]
+
+
+def test_nao_apaga_canal_do_sistema_nem_status_inicial(client):
+    canal = next(c for c in client.get("/api/canais").json() if c["nome"] == "Portal do Solicitante")
+    assert client.delete(f"/api/canais/{canal['id']}").status_code == 409
+    inicial = next(s for s in client.get("/api/status").json() if s["inicial"])
+    assert client.delete(f"/api/status/{inicial['id']}").status_code == 409
+
+
+def test_apagar_grupo_leva_as_ligacoes_com_operadores(client):
+    gid = _criar(client, "grupos", nome="Equipe temporária")
+    r = client.patch("/api/usuarios/2", json={"grupos_ids": [gid]})
+    assert r.status_code == 200, r.text
+    assert client.delete(f"/api/grupos/{gid}").status_code == 204
+    assert gid not in client.get("/api/usuarios").json()[1]["grupos_ids"]
 
 
 def test_busca_por_nome(client):
@@ -132,25 +188,6 @@ def test_criar_status_valida_situacao_e_cor(client):
 
 
 # ----------------------------------------------------------------------------
-# Frases prontas
-# ----------------------------------------------------------------------------
-
-def test_frases_da_auto_categoria_incluem_as_gerais(client):
-    r = client.post("/api/frases-prontas", json={"nome": "Caixa reiniciado", "texto": "Reiniciamos o caixa.",
-                                                 "auto_categoria_id": 2})
-    assert r.status_code == 201
-    nomes = {f["nome"] for f in client.get("/api/frases-prontas", params={"auto_categoria_id": 2}).json()}
-    assert nomes == {"Caixa reiniciado", "Aguardando resposta do solicitante"}
-    nomes_ac1 = {f["nome"] for f in client.get("/api/frases-prontas", params={"auto_categoria_id": 1}).json()}
-    assert nomes_ac1 == {"Aguardando resposta do solicitante"}
-
-
-def test_frase_com_auto_categoria_inexistente(client):
-    r = client.post("/api/frases-prontas", json={"nome": "X", "texto": "Y", "auto_categoria_id": 999})
-    assert r.status_code == 404
-
-
-# ----------------------------------------------------------------------------
 # Unidades
 # ----------------------------------------------------------------------------
 
@@ -181,3 +218,9 @@ def test_calcular_prioridade(client, impacto, urgencia, esperado):
 def test_matriz_completa(client):
     assert len(client.get("/api/prioridades/matriz").json()) == 9
     assert client.get("/api/prioridades/calcular", params={"impacto": 4, "urgencia": 1}).status_code == 422
+
+
+def test_perfis_de_teste_mostram_o_nome_atual(client):
+    assert client.patch("/api/usuarios/2", json={"nome": "Juliano"}, headers={"X-Usuario-Id": "1"}).status_code == 200
+    perfis = client.get("/api/auth/perfis-teste").json()
+    assert [(p["id"], p["nome"]) for p in perfis] == [(1, "Admin Teste"), (2, "Juliano"), (3, "Loja Teste 01")]

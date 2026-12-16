@@ -2,7 +2,7 @@
 
 Convenções:
 - Atributos Python em snake_case; a coluna no banco recebe o nome em PascalCase
-  automaticamente (ex.: ``sla1_expira_em`` -> ``Sla1ExpiraEm``), igual aos scripts SQL.
+  automaticamente (ex.: ``sla_expira_em`` -> ``SlaExpiraEm``), igual aos scripts SQL.
 - Tabela = nome da classe, no schema ``desk``.
 - Datas em UTC, sem fuso (datetime2(0) no SQL Server).
 """
@@ -10,7 +10,7 @@ Convenções:
 import enum
 from datetime import UTC, datetime
 
-from sqlalchemy import CHAR, BigInteger, DateTime, Integer, LargeBinary, SmallInteger, TypeDecorator, Unicode
+from sqlalchemy import CHAR, BigInteger, Date, DateTime, Integer, LargeBinary, SmallInteger, TypeDecorator, Unicode
 from sqlalchemy.dialects import mssql
 from sqlalchemy.orm import DeclarativeBase, MappedColumn, declared_attr
 
@@ -21,6 +21,8 @@ from app.db import SCHEMA
 # ---------------------------------------------------------------------------
 
 DataHora = DateTime().with_variant(mssql.DATETIME2(0), "mssql")
+# só a data (sem a variante, o dialeto gera DATETIME para servidores antigos)
+SoData = Date().with_variant(mssql.DATE(), "mssql")
 TinyInt = SmallInteger().with_variant(mssql.TINYINT(), "mssql")
 # SQLite só faz autoincremento em INTEGER
 IdLongo = BigInteger().with_variant(Integer(), "sqlite")

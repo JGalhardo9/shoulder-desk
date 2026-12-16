@@ -4,12 +4,15 @@ version = "0.1.0"
 description = "ShoulderDesk - sistema interno de chamados"
 requires-python = ">=3.13"
 dependencies = [
+    "anthropic>=2.22.0",
     "email-validator>=2.4.0",
     "fastapi>=0.168.0",
     "pydantic-settings>=2.16.4",
+    "pyjwt[crypto]>=2.15.1",
     "pymssql>=2.4.8",
     "python-multipart>=0.0.34",
     "sqlalchemy>=2",
+    "sqlglot>=30.40.0",
     "tzdata>=2026.6",
     "uvicorn[standard]>=0.57.0",
 ]
@@ -18,7 +21,6 @@ dependencies = [
 dev = [
     "httpx2>=2.18.1",
     "pytest>=9.2.0",
-    "sqlglot>=30.40.0",
 ]
 
 [tool.pytest.ini_options]

@@ -43,11 +43,26 @@ CREATE TABLE desk.Usuario (
 );
 GO
 
--- Grupos de atendimento (Sistemas, Redes Lojas, Engenharia de Dados...)
+-- Setores que atendem (TI, Fiscal, RH...): agrupam as áreas no Criar Chamado
+IF OBJECT_ID(N'desk.Setor') IS NULL
+CREATE TABLE desk.Setor (
+    Id          int IDENTITY        CONSTRAINT PK_Setor PRIMARY KEY,
+    Nome        nvarchar(100)       NOT NULL CONSTRAINT UQ_Setor_Nome UNIQUE,
+    Descricao   nvarchar(300)       NULL,
+    Icone       varchar(30)         NULL,
+    Ordem       smallint            NOT NULL CONSTRAINT DF_Setor_Ordem DEFAULT 0,
+    Ativo       bit                 NOT NULL CONSTRAINT DF_Setor_Ativo DEFAULT 1
+);
+GO
+
+-- Grupos de atendimento = áreas (Sistemas, Redes Lojas, Engenharia de Dados...)
 IF OBJECT_ID(N'desk.Grupo') IS NULL
 CREATE TABLE desk.Grupo (
     Id          int IDENTITY        CONSTRAINT PK_Grupo PRIMARY KEY,
     Nome        nvarchar(100)       NOT NULL CONSTRAINT UQ_Grupo_Nome UNIQUE,
+    SetorId     int                 NULL CONSTRAINT FK_Grupo_Setor REFERENCES desk.Setor(Id),
+    Descricao   nvarchar(300)       NULL,   -- o que a área resolve (aparece no Criar Chamado)
+    Icone       varchar(30)         NULL,   -- imagem da equipe (nome de um ícone da tela)
     Ativo       bit                 NOT NULL CONSTRAINT DF_Grupo_Ativo DEFAULT 1
 );
 GO
@@ -172,15 +187,32 @@ CREATE TABLE desk.MatrizPrioridade (
 );
 GO
 
-/* SLA por prioridade (tempos em minutos úteis). Calendário entra na parte 10. */
+/* SLA por prioridade (tempos em minutos úteis: só contam dentro do expediente). */
 IF OBJECT_ID(N'desk.Sla') IS NULL
 CREATE TABLE desk.Sla (
     Id                          int IDENTITY    CONSTRAINT PK_Sla PRIMARY KEY,
     Nome                        nvarchar(100)   NOT NULL,
     PrioridadeId                tinyint         NOT NULL CONSTRAINT FK_Sla_Prioridade REFERENCES desk.Prioridade(Id),
-    MinutosPrimeiroAtendimento  int             NOT NULL,
-    MinutosSolucao              int             NOT NULL,
+    Minutos                     int             NOT NULL,   -- prazo do chamado inteiro (abertura até a solução)
     Ativo                       bit             NOT NULL CONSTRAINT DF_Sla_Ativo DEFAULT 1
+);
+GO
+
+/* Calendário útil do SLA (horário de Brasília) */
+IF OBJECT_ID(N'desk.Expediente') IS NULL
+CREATE TABLE desk.Expediente (
+    DiaSemana   tinyint     NOT NULL CONSTRAINT PK_Expediente PRIMARY KEY, -- 0 = segunda ... 6 = domingo
+    Inicio      smallint    NOT NULL,   -- minutos desde 00:00 (480 = 08:00)
+    Fim         smallint    NOT NULL,
+    CONSTRAINT CK_Expediente_Horario CHECK (Inicio >= 0 AND Fim <= 1440 AND Fim > Inicio)
+);
+GO
+
+IF OBJECT_ID(N'desk.Feriado') IS NULL
+CREATE TABLE desk.Feriado (
+    Id      int IDENTITY    CONSTRAINT PK_Feriado PRIMARY KEY,
+    Data    date            NOT NULL CONSTRAINT UQ_Feriado_Data UNIQUE,
+    Nome    nvarchar(100)   NOT NULL
 );
 GO
 
@@ -211,6 +243,7 @@ CREATE TABLE desk.AutoCategoria (
     Urgencia            tinyint         NOT NULL CONSTRAINT CK_AutoCategoria_Urgencia CHECK (Urgencia BETWEEN 1 AND 3),
     ExigeAprovacao      bit             NOT NULL CONSTRAINT DF_AutoCategoria_ExigeAprovacao DEFAULT 0,
     PermiteFcr          bit             NOT NULL CONSTRAINT DF_AutoCategoria_PermiteFcr DEFAULT 1,
+    ExigeAnexo          bit             NOT NULL CONSTRAINT DF_AutoCategoria_ExigeAnexo DEFAULT 0,  -- solicitante precisa anexar ao abrir
     ValorPadraoHora     decimal(10,2)   NULL,
     Descricao           nvarchar(max)   NULL,       -- texto de orientação exibido ao solicitante
     Ativo               bit             NOT NULL CONSTRAINT DF_AutoCategoria_Ativo DEFAULT 1
@@ -235,9 +268,35 @@ CREATE TABLE desk.AutoCategoriaAprovador (
 );
 GO
 
+-- Campos extras: perguntas a mais no formulário de abertura (ex.: "Nº da nota")
+IF OBJECT_ID(N'desk.CampoExtra') IS NULL
+CREATE TABLE desk.CampoExtra (
+    Id          int IDENTITY    CONSTRAINT PK_CampoExtra PRIMARY KEY,
+    Nome        nvarchar(150)   NOT NULL,
+    Tipo        char(1)         NOT NULL CONSTRAINT DF_CampoExtra_Tipo DEFAULT 'T'
+                                CONSTRAINT CK_CampoExtra_Tipo CHECK (Tipo IN ('T','N','D','L')),  -- texto, número, data, lista
+    Opcoes      nvarchar(max)   NULL,       -- tipo lista: uma opção por linha
+    Multipla    bit             NOT NULL CONSTRAINT DF_CampoExtra_Multipla DEFAULT 0,
+    Obrigatorio bit             NOT NULL CONSTRAINT DF_CampoExtra_Obrigatorio DEFAULT 0,
+    Ajuda       nvarchar(300)   NULL,       -- dica exibida ao lado do campo
+    Mascara     varchar(50)     NULL,       -- ex.: 000.000.000-00
+    Ativo       bit             NOT NULL CONSTRAINT DF_CampoExtra_Ativo DEFAULT 1
+);
+GO
+
+IF OBJECT_ID(N'desk.AutoCategoriaCampoExtra') IS NULL
+CREATE TABLE desk.AutoCategoriaCampoExtra (
+    AutoCategoriaId int      NOT NULL CONSTRAINT FK_AutoCategoriaCampoExtra_AutoCategoria REFERENCES desk.AutoCategoria(Id),
+    CampoExtraId    int      NOT NULL CONSTRAINT FK_AutoCategoriaCampoExtra_CampoExtra    REFERENCES desk.CampoExtra(Id),
+    Ordem           smallint NOT NULL CONSTRAINT DF_AutoCategoriaCampoExtra_Ordem DEFAULT 0,
+    CONSTRAINT PK_AutoCategoriaCampoExtra PRIMARY KEY (AutoCategoriaId, CampoExtraId)
+);
+GO
+
 IF OBJECT_ID(N'desk.FrasePronta') IS NULL
 CREATE TABLE desk.FrasePronta (
     Id              int IDENTITY    CONSTRAINT PK_FrasePronta PRIMARY KEY,
+    UsuarioId       int             NULL CONSTRAINT FK_FrasePronta_Usuario REFERENCES desk.Usuario(Id), -- dono: frase é individual
     Nome            nvarchar(150)   NOT NULL,
     Texto           nvarchar(max)   NOT NULL,
     AutoCategoriaId int             NULL CONSTRAINT FK_FrasePronta_AutoCategoria REFERENCES desk.AutoCategoria(Id),
@@ -293,10 +352,10 @@ CREATE TABLE desk.Chamado (
 
     -- SLA
     SlaId                   int             NULL CONSTRAINT FK_Chamado_Sla REFERENCES desk.Sla(Id),
-    Sla1ExpiraEm            datetime2(0)    NULL,   -- prazo do 1º atendimento
-    Sla2ExpiraEm            datetime2(0)    NULL,   -- prazo de solução
-    Sla1Violado             bit             NOT NULL CONSTRAINT DF_Chamado_Sla1Violado DEFAULT 0,
-    Sla2Violado             bit             NOT NULL CONSTRAINT DF_Chamado_Sla2Violado DEFAULT 0,
+    SlaExpiraEm             datetime2(0)    NULL,   -- prazo do chamado (NULL enquanto pausado)
+    SlaViolado              bit             NOT NULL CONSTRAINT DF_Chamado_SlaViolado DEFAULT 0,
+    SlaPausadoEm            datetime2(0)    NULL,   -- início da pausa atual (status pausado ou encerrado)
+    SlaMinutosPausado       int             NOT NULL CONSTRAINT DF_Chamado_SlaMinutosPausado DEFAULT 0, -- minutos úteis já pausados
 
     -- agenda
     AgendamentoInicio       datetime2(0)    NULL,
@@ -315,7 +374,7 @@ CREATE TABLE desk.Chamado (
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Chamado_Status_Grupo')
-    CREATE INDEX IX_Chamado_Status_Grupo ON desk.Chamado(StatusId, GrupoId) INCLUDE (OperadorId, PrioridadeId, Sla2ExpiraEm);
+    CREATE INDEX IX_Chamado_Status_Grupo ON desk.Chamado(StatusId, GrupoId) INCLUDE (OperadorId, PrioridadeId, SlaExpiraEm);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Chamado_Operador')
     CREATE INDEX IX_Chamado_Operador ON desk.Chamado(OperadorId, StatusId);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Chamado_Solicitante')
@@ -323,8 +382,18 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Chamado_Solicitante')
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Chamado_CriadoEm')
     CREATE INDEX IX_Chamado_CriadoEm ON desk.Chamado(CriadoEm);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Chamado_SlaPendente')
-    CREATE INDEX IX_Chamado_SlaPendente ON desk.Chamado(Sla2ExpiraEm)
+    CREATE INDEX IX_Chamado_SlaPendente ON desk.Chamado(SlaExpiraEm)
         WHERE ResolvidoEm IS NULL AND CanceladoEm IS NULL;
+GO
+
+-- Respostas aos campos extras, dadas ao abrir o chamado
+IF OBJECT_ID(N'desk.ChamadoCampoExtra') IS NULL
+CREATE TABLE desk.ChamadoCampoExtra (
+    ChamadoId    int           NOT NULL CONSTRAINT FK_ChamadoCampoExtra_Chamado    REFERENCES desk.Chamado(Id),
+    CampoExtraId int           NOT NULL CONSTRAINT FK_ChamadoCampoExtra_CampoExtra REFERENCES desk.CampoExtra(Id),
+    Valor        nvarchar(max) NOT NULL,    -- lista múltipla: uma opção por linha
+    CONSTRAINT PK_ChamadoCampoExtra PRIMARY KEY (ChamadoId, CampoExtraId)
+);
 GO
 
 /* Interação = cada ação do operador ou resposta do solicitante (timeline).
@@ -426,6 +495,45 @@ CREATE TABLE desk.ChamadoLog (
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ChamadoLog_Chamado')
     CREATE INDEX IX_ChamadoLog_Chamado ON desk.ChamadoLog(ChamadoId, CriadoEm DESC);
+GO
+
+/* Avisos de cada pessoa (o sino no topo) */
+IF OBJECT_ID(N'desk.Notificacao') IS NULL
+CREATE TABLE desk.Notificacao (
+    Id          bigint IDENTITY CONSTRAINT PK_Notificacao PRIMARY KEY,
+    UsuarioId   int             NOT NULL CONSTRAINT FK_Notificacao_Usuario REFERENCES desk.Usuario(Id), -- quem recebe
+    ChamadoId   int             NOT NULL CONSTRAINT FK_Notificacao_Chamado REFERENCES desk.Chamado(Id),
+    AutorId     int             NULL     CONSTRAINT FK_Notificacao_Autor REFERENCES desk.Usuario(Id), -- NULL = sistema
+    Tipo        varchar(30)     NOT NULL,   -- NOVO_CHAMADO, RESPOSTA, STATUS, TRANSFERENCIA, MENCAO, SLA_VIOLADO...
+    Texto       nvarchar(300)   NOT NULL,
+    CriadoEm    datetime2(0)    NOT NULL CONSTRAINT DF_Notificacao_CriadoEm DEFAULT SYSUTCDATETIME(),
+    LidaEm      datetime2(0)    NULL,
+    VistoEm     datetime2(0)    NULL    -- apareceu no sino aberto (apaga a bolinha do sino)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Notificacao_Usuario')
+    CREATE INDEX IX_Notificacao_Usuario ON desk.Notificacao(UsuarioId, LidaEm, CriadoEm DESC);
+GO
+
+/* Sugestão de solução da IA para o operador (protótipo, Engenharia de Dados) */
+IF OBJECT_ID(N'desk.SugestaoIa') IS NULL
+CREATE TABLE desk.SugestaoIa (
+    Id              bigint IDENTITY CONSTRAINT PK_SugestaoIa PRIMARY KEY,
+    ChamadoId       int             NOT NULL CONSTRAINT FK_SugestaoIa_Chamado REFERENCES desk.Chamado(Id),
+    SolicitadaPorId int             NOT NULL CONSTRAINT FK_SugestaoIa_Usuario REFERENCES desk.Usuario(Id),
+    Modelo          varchar(50)     NOT NULL,
+    Conteudo        nvarchar(max)   NOT NULL,   -- JSON: causa, passos, resposta, confiança, chamados base
+    Consultas       int             NOT NULL CONSTRAINT DF_SugestaoIa_Consultas DEFAULT 0,
+    TokensEntrada   int             NOT NULL CONSTRAINT DF_SugestaoIa_TokensEntrada DEFAULT 0,
+    TokensSaida     int             NOT NULL CONSTRAINT DF_SugestaoIa_TokensSaida DEFAULT 0,
+    CustoUsd        decimal(10,4)   NOT NULL CONSTRAINT DF_SugestaoIa_CustoUsd DEFAULT 0, -- estimativa
+    Util            bit             NULL,       -- avaliação do operador (NULL = não avaliou)
+    AvaliadaEm      datetime2(0)    NULL,
+    CriadoEm        datetime2(0)    NOT NULL CONSTRAINT DF_SugestaoIa_CriadoEm DEFAULT SYSUTCDATETIME()
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_SugestaoIa_Chamado')
+    CREATE INDEX IX_SugestaoIa_Chamado ON desk.SugestaoIa(ChamadoId, CriadoEm DESC);
 GO
 
 /* ---------------------------------------------------------------------

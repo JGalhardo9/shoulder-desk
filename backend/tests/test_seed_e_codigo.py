@@ -30,8 +30,8 @@ def test_seed_carrega_os_cadastros_do_desk(db):
     assert contar(db, MatrizPrioridade) == 9
     assert contar(db, Canal) == 5
     assert contar(db, TipoOcorrencia) == 6
-    assert contar(db, Categoria) == 9
-    assert contar(db, AutoCategoria) == 2
+    assert contar(db, Categoria) == 10
+    assert contar(db, AutoCategoria) == 5
     assert db.scalars(select(Status).where(Status.inicial)).one().nome == "Aguardando Atendimento"
 
 
