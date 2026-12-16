@@ -42,6 +42,26 @@ class Settings(BaseSettings):
     # A cada entrada o ShoulderDesk atualiza a unidade do usuário com ela. Vazio = não usa.
     okta_claim_unidade: str = "unidade"
 
+    # Sugestão de solução por IA (protótipo). A IA só lê o banco e só atende os grupos abaixo.
+    # Credencial: ANTHROPIC_API_KEY no .env/ambiente, ou "ant auth login" na máquina.
+    ia_habilitada: bool = True
+    ia_grupos: list[str] = ["Engenharia de Dados"]
+    ia_modelo: str = "claude-sonnet-5-5"  # ou "claude-haiku-5-5" (mais barato)
+    ia_esforco: str = "medium"  # low | medium | high: quanto a IA pensa (mais = melhor e mais caro)
+    ia_max_consultas: int = 12  # limite de consultas por sugestão
+    # Bancos que a IA pode consultar (só SELECT): nome -> URL do SQLAlchemy.
+    # Em produção use um login SOMENTE LEITURA, ex.:
+    #   IA_BANCOS={"dw": "mssql+pymssql://ia_leitura:senha@servidor/DW"}
+    # Padrão: o banco de demonstração criado por "uv run python -m app.demo_dw".
+    ia_bancos: dict[str, str] = {"dw_demo": "sqlite:///./dw_demo.db"}
+    # O que tem em cada banco (ajuda a IA a saber onde procurar)
+    ia_bancos_sobre: dict[str, str] = {
+        "dw_demo": "Demonstração do DW: execuções das cargas (ETL), última atualização das tabelas, "
+        "vendas por dia, envio de relatórios por e-mail e fluxos do BPM.",
+    }
+    # Tabelas liberadas por banco (ex.: {"dw": ["etl.Execucao", "bi.ControleCarga"]}). Sem lista = todas que o login vê.
+    ia_tabelas: dict[str, list[str]] = {}
+
     @property
     def usa_okta(self) -> bool:
         return self.auth_modo == "okta"

@@ -1,8 +1,9 @@
 """Chamado e tudo que acontece nele. Datas sempre em UTC."""
 
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import Boolean, FetchedValue, ForeignKey, Integer, SmallInteger, String, Unicode, text
+from sqlalchemy import DECIMAL, Boolean, FetchedValue, ForeignKey, Integer, SmallInteger, String, Unicode, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, CharEnum, DataHora, IdLongo, RowVersion, TextoLongo, TinyInt, agora_utc
@@ -241,3 +242,22 @@ class Notificacao(Base):
 
     chamado: Mapped[Chamado] = relationship()
     autor: Mapped[Usuario | None] = relationship(foreign_keys=[autor_id])
+
+
+class SugestaoIa(Base):
+    """Sugestão de solução gerada pela IA para o operador (protótipo). Nunca vai para o solicitante."""
+
+    id: Mapped[int] = mapped_column(IdLongo, primary_key=True)
+    chamado_id: Mapped[int] = mapped_column(ForeignKey("desk.Chamado.id"))
+    solicitada_por_id: Mapped[int] = mapped_column(ForeignKey("desk.Usuario.id"))
+    modelo: Mapped[str] = mapped_column(String(50))
+    conteudo: Mapped[str] = mapped_column(TextoLongo)  # JSON: causa, passos, resposta, confiança, chamados base
+    consultas: Mapped[int] = mapped_column(Integer, default=0)  # quantas consultas ao banco a IA fez
+    tokens_entrada: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_saida: Mapped[int] = mapped_column(Integer, default=0)
+    custo_usd: Mapped[Decimal] = mapped_column(DECIMAL(10, 4), default=Decimal(0))  # estimativa
+    util: Mapped[bool | None] = mapped_column(Boolean)  # avaliação do operador: None = não avaliou
+    avaliada_em: Mapped[datetime | None] = mapped_column(DataHora)
+    criado_em: Mapped[datetime] = mapped_column(DataHora, default=agora_utc)
+
+    chamado: Mapped[Chamado] = relationship()

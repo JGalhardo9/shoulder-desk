@@ -24,6 +24,7 @@ from app.models.chamados import (
     ComentarioMencao,
     Interacao,
     Notificacao,
+    SugestaoIa,
 )
 from app.models.classificacao import (
     Canal,

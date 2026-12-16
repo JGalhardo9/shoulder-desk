@@ -515,6 +515,27 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Notificacao_Usuario')
     CREATE INDEX IX_Notificacao_Usuario ON desk.Notificacao(UsuarioId, LidaEm, CriadoEm DESC);
 GO
 
+/* Sugestão de solução da IA para o operador (protótipo, Engenharia de Dados) */
+IF OBJECT_ID(N'desk.SugestaoIa') IS NULL
+CREATE TABLE desk.SugestaoIa (
+    Id              bigint IDENTITY CONSTRAINT PK_SugestaoIa PRIMARY KEY,
+    ChamadoId       int             NOT NULL CONSTRAINT FK_SugestaoIa_Chamado REFERENCES desk.Chamado(Id),
+    SolicitadaPorId int             NOT NULL CONSTRAINT FK_SugestaoIa_Usuario REFERENCES desk.Usuario(Id),
+    Modelo          varchar(50)     NOT NULL,
+    Conteudo        nvarchar(max)   NOT NULL,   -- JSON: causa, passos, resposta, confiança, chamados base
+    Consultas       int             NOT NULL CONSTRAINT DF_SugestaoIa_Consultas DEFAULT 0,
+    TokensEntrada   int             NOT NULL CONSTRAINT DF_SugestaoIa_TokensEntrada DEFAULT 0,
+    TokensSaida     int             NOT NULL CONSTRAINT DF_SugestaoIa_TokensSaida DEFAULT 0,
+    CustoUsd        decimal(10,4)   NOT NULL CONSTRAINT DF_SugestaoIa_CustoUsd DEFAULT 0, -- estimativa
+    Util            bit             NULL,       -- avaliação do operador (NULL = não avaliou)
+    AvaliadaEm      datetime2(0)    NULL,
+    CriadoEm        datetime2(0)    NOT NULL CONSTRAINT DF_SugestaoIa_CriadoEm DEFAULT SYSUTCDATETIME()
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_SugestaoIa_Chamado')
+    CREATE INDEX IX_SugestaoIa_Chamado ON desk.SugestaoIa(ChamadoId, CriadoEm DESC);
+GO
+
 /* ---------------------------------------------------------------------
    PROCEDURES
    --------------------------------------------------------------------- */

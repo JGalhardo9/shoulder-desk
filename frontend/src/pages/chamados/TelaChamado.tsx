@@ -19,6 +19,7 @@ import { NovaInteracao } from "@/pages/chamados/NovaInteracao";
 import { CartaoMinhaAprovacao } from "@/pages/chamados/Aprovacao";
 import { BotaoAssumir, PainelLateral } from "@/pages/chamados/PainelLateral";
 import { SeloSla } from "@/pages/chamados/sla";
+import { SugestaoIa } from "@/pages/chamados/SugestaoIa";
 import { Codigo, SeloPrioridade, SeloStatus } from "@/pages/chamados/visual";
 import { useLerAvisosDoChamado } from "@/layout/Sino";
 import { NaoEncontrado } from "@/pages/EmConstrucao";
@@ -168,6 +169,7 @@ function Conteudo({ chamado }: { chamado: ChamadoDetalhe }) {
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="flex min-w-0 flex-col gap-5">
+            <SugestaoIa chamado={chamado} />
             <Abas
               rotulo="Seções do chamado"
               abas={abas}
