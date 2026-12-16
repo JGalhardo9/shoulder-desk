@@ -3,20 +3,16 @@
  *
  * 1. Assunto — guiado: Setor (TI, Fiscal…) → Área que resolve → Assunto; ou busca direta.
  *    "Não encontrei" vira assunto livre, que já vai para a área escolhida.
- * 2. Ao escolher: aviso de chamados repetidos, orientação, campos extras do assunto.
+ * 2. Ao escolher: aviso de chamados repetidos e orientação do assunto.
  * 3. Descrição + anexos. "Continuar criando" mantém a janela aberta para o próximo.
  */
 import {
-  IconAdjustmentsHorizontal,
   IconAlertTriangle,
   IconBulb,
   IconCheck,
-  IconChevronDown,
   IconArrowLeft,
   IconChevronRight,
   IconInfoCircle,
-  IconLayoutColumns,
-  IconLayoutList,
   IconList,
   IconPencilPlus,
   IconSearch,
@@ -36,19 +32,8 @@ import {
 import { useNavigate } from "react-router";
 
 import { api, enviarArquivo } from "@/api/client";
-import {
-  useCadastroAtivo,
-  useCatalogo,
-  useMatriz,
-  useSubCategorias,
-  useUsuarios,
-} from "@/api/opcoes";
-import type {
-  CampoExtra,
-  ChamadoDetalhe,
-  ItemCatalogo,
-  Repeticao,
-} from "@/api/tipos";
+import { useCatalogo, useMatriz } from "@/api/opcoes";
+import type { ChamadoDetalhe, ItemCatalogo, Repeticao } from "@/api/tipos";
 import { useUsuario } from "@/auth/UsuarioContexto";
 import { ErroCarregar } from "@/components/Pagina";
 import {
@@ -62,19 +47,12 @@ import { useAvisos } from "@/ui/Avisos";
 import { Botao } from "@/ui/Botao";
 import { Campo } from "@/ui/Campo";
 import { cn } from "@/ui/cn";
-import {
-  DURACAO,
-  EASE_ENTRADA,
-  EASE_SAIDA,
-  MOLA,
-  MOLA_VIVA,
-} from "@/ui/movimento";
+import { DURACAO, EASE_ENTRADA, EASE_SAIDA, MOLA_VIVA } from "@/ui/movimento";
 import { Modal } from "@/ui/Modal";
-import { AreaTexto, Entrada, Selecao } from "@/ui/Selecao";
+import { AreaTexto, Selecao } from "@/ui/Selecao";
 
 const OUTRO = "outro" as const;
 type Escolha = number | typeof OUTRO | null;
-type Valores = Record<number, string | string[]>;
 
 const NIVEIS = [
   { valor: 1, rotulo: "Baixa" },
@@ -90,17 +68,6 @@ const normalizar = (s: string) =>
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLocaleLowerCase("pt-BR");
-
-/** Preferência que fica salva no navegador (colunas dos campos extras). */
-function usePreferencia<T extends string>(
-  chave: string,
-  padrao: T,
-): [T, (v: T) => void] {
-  const [valor, setValor] = useState<T>(
-    () => (localStorage.getItem(chave) as T | null) ?? padrao,
-  );
-  return [valor, (v) => (localStorage.setItem(chave, v), setValor(v))];
-}
 
 /* =====================================================================
    Assunto — guiado: Setor → Área → Assunto (ou busca direta)
@@ -693,152 +660,6 @@ function Passo({
 }
 
 /* =====================================================================
-   Campos extras do assunto
-   ===================================================================== */
-
-/** Máscara simples: "0" = dígito, o resto é fixo (ex.: 000.000.000-00). */
-function aplicarMascara(valor: string, mascara: string) {
-  const digitos = valor.replace(/\D/g, "");
-  let saida = "";
-  let d = 0;
-  for (const m of mascara) {
-    if (d >= digitos.length) break;
-    if (m === "0") saida += digitos[d++];
-    else saida += m;
-  }
-  return saida;
-}
-
-function CampoExtraEntrada({
-  campo,
-  valor,
-  aoMudar,
-}: {
-  campo: CampoExtra;
-  valor: string | string[] | undefined;
-  aoMudar: (v: string | string[]) => void;
-}) {
-  const id = useId();
-  const texto = typeof valor === "string" ? valor : "";
-  const comum = { id, required: campo.obrigatorio, "aria-label": campo.nome };
-
-  let controle: ReactNode;
-  if (campo.tipo === "L" && campo.multipla) {
-    const marcados = Array.isArray(valor) ? valor : [];
-    controle = (
-      <div
-        role="group"
-        aria-label={campo.nome}
-        className="flex flex-wrap gap-1.5"
-      >
-        {campo.opcoes.map((o) => {
-          const ligado = marcados.includes(o);
-          return (
-            <button
-              key={o}
-              type="button"
-              aria-pressed={ligado}
-              onClick={() =>
-                aoMudar(
-                  ligado ? marcados.filter((m) => m !== o) : [...marcados, o],
-                )
-              }
-              className={cn(
-                "inline-flex h-8 items-center gap-1 rounded-full border px-3 text-xs font-medium transition-colors",
-                ligado
-                  ? "border-marca-500 bg-marca-500 text-white"
-                  : "border-borda text-suave hover:text-texto",
-              )}
-            >
-              {ligado && <IconCheck size={12} stroke={3} />} {o}
-            </button>
-          );
-        })}
-      </div>
-    );
-  } else if (campo.tipo === "L") {
-    controle = (
-      <Selecao
-        {...comum}
-        vazio="Selecione…"
-        value={texto}
-        onChange={(e) => aoMudar(e.currentTarget.value)}
-        opcoes={campo.opcoes.map((o) => ({ valor: o, rotulo: o }))}
-      />
-    );
-  } else if (campo.tipo === "D") {
-    controle = (
-      <Entrada
-        {...comum}
-        type="date"
-        value={texto}
-        onChange={(e) => aoMudar(e.currentTarget.value)}
-        className="sm:max-w-48"
-      />
-    );
-  } else if (campo.tipo === "N") {
-    controle = (
-      <Entrada
-        {...comum}
-        inputMode="decimal"
-        value={texto}
-        onChange={(e) =>
-          aoMudar(e.currentTarget.value.replace(/[^\d.,-]/g, ""))
-        }
-      />
-    );
-  } else {
-    const mascara =
-      campo.mascara && /0/.test(campo.mascara) ? campo.mascara : null;
-    controle = (
-      <Entrada
-        {...comum}
-        value={texto}
-        maxLength={mascara ? mascara.length : 4000}
-        placeholder={mascara ?? undefined}
-        inputMode={mascara ? "numeric" : undefined}
-        onChange={(e) =>
-          aoMudar(
-            mascara
-              ? aplicarMascara(e.currentTarget.value, mascara)
-              : e.currentTarget.value,
-          )
-        }
-      />
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label
-        htmlFor={id}
-        className="flex items-center gap-1 text-xs font-medium text-suave"
-      >
-        {campo.nome}
-        {campo.obrigatorio && <span className="text-marca-400">*</span>}
-        {campo.ajuda && (
-          <span
-            title={campo.ajuda}
-            aria-label={campo.ajuda}
-            className="cursor-help text-marca-500"
-          >
-            <IconInfoCircle size={14} />
-          </span>
-        )}
-      </label>
-      {controle}
-      {campo.ajuda && campo.tipo === "D" && (
-        <span className="text-[11px] text-suave">{campo.ajuda}</span>
-      )}
-    </div>
-  );
-}
-
-function vazio(v: string | string[] | undefined) {
-  return Array.isArray(v) ? v.length === 0 : !v?.trim();
-}
-
-/* =====================================================================
    Avisos do assunto (repetição e orientação)
    ===================================================================== */
 
@@ -910,52 +731,23 @@ export function CriarChamado({
   aberto: boolean;
   aoFechar: () => void;
 }) {
-  const { usuario, ehOperador } = useUsuario();
+  const { ehOperador } = useUsuario();
   const avisar = useAvisos();
   const navegar = useNavigate();
   const queryClient = useQueryClient();
   const idForm = useId();
 
-  const [colunas, setColunas] = usePreferencia<"1" | "2">(
-    "shoulderdesk.camposExtras.colunas",
-    "2",
-  );
-  const [continuar, setContinuar] = useState(false);
-
   const [escolha, setEscolha] = useState<Escolha>(null);
   const [caminho, setCaminho] = useState<Caminho>(INICIO);
   const [trocando, setTrocando] = useState(false);
   const [assuntoLivre, setAssuntoLivre] = useState("");
-  const [valores, setValores] = useState<Valores>({});
   const [descricao, setDescricao] = useState("");
   const [arquivos, setArquivos] = useState<File[]>([]);
   // só operador
-  const [solicitanteId, setSolicitanteId] = useState("");
   const [urgencia, setUrgencia] = useState("");
-  const [atendimento, setAtendimento] = useState(false);
-  const [manual, setManual] = useState(false);
-  const [classe, setClasse] = useState({
-    grupo: "",
-    ocorrencia: "",
-    categoria: "",
-    sub: "",
-    tipo: "",
-  });
 
   const catalogo = useCatalogo();
   const matriz = useMatriz();
-  const usuarios = useUsuarios(ehOperador && aberto);
-  const grupos = useCadastroAtivo("grupos", ehOperador && manual);
-  const ocorrencias = useCadastroAtivo(
-    "tipos-ocorrencia",
-    ehOperador && manual,
-  );
-  const categorias = useCadastroAtivo("categorias", ehOperador && manual);
-  const tipos = useCadastroAtivo("tipos", ehOperador && manual);
-  const subs = useSubCategorias(
-    classe.categoria ? Number(classe.categoria) : null,
-  );
-
   const itens = useMemo(() => catalogo.data ?? [], [catalogo.data]);
   const item =
     typeof escolha === "number"
@@ -977,13 +769,9 @@ export function CriarChamado({
     setCaminho(INICIO);
     setTrocando(false);
     setAssuntoLivre("");
-    setValores({});
     setDescricao("");
     setArquivos([]);
-    setSolicitanteId("");
     setUrgencia("");
-    setManual(false);
-    setClasse({ grupo: "", ocorrencia: "", categoria: "", sub: "", tipo: "" });
   }
 
   function fechar() {
@@ -992,7 +780,6 @@ export function CriarChamado({
   }
 
   function escolher(e: Escolha) {
-    if (e !== escolha) setValores({}); // cada assunto tem o seu formulário
     setEscolha(e);
   }
 
@@ -1001,37 +788,21 @@ export function CriarChamado({
   if (!escolheu) faltando.push("o assunto");
   if (escolha === OUTRO && !assuntoLivre.trim())
     faltando.push("o assunto (texto)");
-  for (const c of item?.campos_extras ?? [])
-    if (c.obrigatorio && vazio(valores[c.id])) faltando.push(c.nome);
   if (!descricao.trim()) faltando.push("a descrição");
   if (item?.exige_anexo && arquivos.length === 0) faltando.push("um anexo");
   const pronto = faltando.length === 0;
 
   const criar = useMutation({
     mutationFn: async () => {
-      const campos_extras = Object.fromEntries(
-        Object.entries(valores).filter(([, v]) => !vazio(v)),
-      );
       const corpo = {
         auto_categoria_id: item?.id,
         assunto: escolha === OUTRO ? assuntoLivre.trim() : undefined,
         descricao: descricao.trim(),
-        campos_extras,
         // assunto livre: vai para a área escolhida no caminho
         ...(escolha === OUTRO &&
           caminho.area !== null &&
           caminho.area > 0 && { grupo_id: caminho.area }),
-        ...(ehOperador && {
-          solicitante_id: num(solicitanteId),
-          urgencia: num(urgencia),
-          ...(manual && {
-            ...(classe.grupo && { grupo_id: num(classe.grupo) }),
-            tipo_ocorrencia_id: num(classe.ocorrencia),
-            categoria_id: num(classe.categoria),
-            sub_categoria_id: num(classe.sub),
-            tipo_id: num(classe.tipo),
-          }),
-        }),
+        ...(ehOperador && { urgencia: num(urgencia) }),
       };
       const chamado = await api<ChamadoDetalhe>("/chamados", {
         metodo: "POST",
@@ -1053,9 +824,7 @@ export function CriarChamado({
       avisar({
         tipo: "sucesso",
         titulo: `Chamado #${chamado.codigo} criado`,
-        mensagem: continuar
-          ? "Pode criar o próximo."
-          : "Você acompanha as respostas por aqui.",
+        mensagem: "Você acompanha as respostas por aqui.",
       });
       if (falhas.length)
         avisar({
@@ -1063,12 +832,8 @@ export function CriarChamado({
           titulo: "Alguns anexos não foram enviados",
           mensagem: falhas.join(" · "),
         });
-      if (continuar) {
-        limpar();
-      } else {
-        fechar();
-        navegar(`/chamados/${chamado.id}`);
-      }
+      fechar();
+      navegar(`/chamados/${chamado.id}`);
     },
     onError: (e) =>
       avisar({
@@ -1083,7 +848,7 @@ export function CriarChamado({
     if (pronto && !criar.isPending) criar.mutate();
   }
 
-  // "Voltar" do caminho Setor → Área → Assunto: um passo para trás
+  // "Voltar" em todas as etapas: Setor → Área → Assunto → formulário, um passo para trás
   const navegando = escolha === null || trocando;
   const areasNoSetor = useMemo(
     () =>
@@ -1095,35 +860,30 @@ export function CriarChamado({
     [itens, caminho.setor],
   );
   function voltar() {
-    if (caminho.area !== null && areasNoSetor > 1)
+    if (!navegando) {
+      // no formulário: desfaz a escolha e volta para a lista de assuntos da área
+      setEscolha(null);
+      setTrocando(false);
+    } else if (caminho.area !== null && areasNoSetor > 1)
       setCaminho({ setor: caminho.setor, area: null });
-    else setCaminho(INICIO);
+    else if (caminho.setor !== null) setCaminho(INICIO);
+    else fechar(); // primeira etapa: sai da criação
   }
 
   const rodape = (
     <>
-      {navegando && caminho.setor !== null && (
-        <Botao
-          type="button"
-          variante="fantasma"
-          icone={<IconArrowLeft size={16} />}
-          onClick={voltar}
-        >
-          Voltar
-        </Botao>
-      )}
+      <Botao
+        type="button"
+        variante="fantasma"
+        icone={<IconArrowLeft size={16} />}
+        onClick={voltar}
+        disabled={criar.isPending}
+      >
+        Voltar
+      </Botao>
       <span className="mr-auto hidden min-w-0 truncate text-xs text-suave sm:block">
         {pronto ? "Ctrl + Enter também cria" : `Falta: ${faltando.join(", ")}`}
       </span>
-      <label className="flex cursor-pointer items-center gap-2 text-sm select-none">
-        <input
-          type="checkbox"
-          checked={continuar}
-          onChange={(e) => setContinuar(e.currentTarget.checked)}
-          className="size-4 accent-marca-500"
-        />
-        Continuar criando
-      </label>
       <Botao
         type="submit"
         form={idForm}
@@ -1211,63 +971,9 @@ export function CriarChamado({
                 )}
               </div>
 
-              {/* ---------- campos extras ---------- */}
-              {item && item.campos_extras.length > 0 && (
-                <section className="rounded-2xl border border-borda p-4 sm:p-5">
-                  <div className="mb-4 flex items-center justify-between gap-3">
-                    <h3 className="font-semibold">Campos Extras</h3>
-                    <div
-                      role="radiogroup"
-                      aria-label="Colunas"
-                      className="flex rounded-lg bg-superficie-2 p-0.5"
-                    >
-                      {(["1", "2"] as const).map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          role="radio"
-                          aria-checked={colunas === c}
-                          title={c === "1" ? "Uma coluna" : "Duas colunas"}
-                          onClick={() => setColunas(c)}
-                          className={cn(
-                            "rounded-md p-1.5 transition-colors",
-                            colunas === c
-                              ? "bg-marca-500 text-white"
-                              : "text-suave hover:text-texto",
-                          )}
-                        >
-                          {c === "1" ? (
-                            <IconLayoutList size={15} />
-                          ) : (
-                            <IconLayoutColumns size={15} />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div
-                    className={cn(
-                      "grid gap-x-6 gap-y-4",
-                      colunas === "2" && "sm:grid-cols-2",
-                    )}
-                  >
-                    {item.campos_extras.map((c) => (
-                      <CampoExtraEntrada
-                        key={c.id}
-                        campo={c}
-                        valor={valores[c.id]}
-                        aoMudar={(v) =>
-                          setValores((atual) => ({ ...atual, [c.id]: v }))
-                        }
-                      />
-                    ))}
-                  </div>
-                </section>
-              )}
-
               {/* ---------- descrição e anexos ---------- */}
-              <section className="grid gap-2 sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-4">
-                <label className="pt-2.5 text-sm font-medium sm:text-right">
+              <section className="flex flex-col gap-2">
+                <label className="text-sm font-medium">
                   Descrição<span className="ml-0.5 text-marca-400">*</span>
                 </label>
                 <div className="flex flex-col gap-3">
@@ -1309,181 +1015,26 @@ export function CriarChamado({
                 </div>
               </section>
 
-              {/* ---------- operador ---------- */}
+              {/* ---------- operador: urgência ---------- */}
               {ehOperador && (
-                <section className="rounded-2xl border border-borda p-4 sm:p-5">
-                  <button
-                    type="button"
-                    aria-expanded={atendimento}
-                    onClick={() => setAtendimento((a) => !a)}
-                    className="flex w-full items-center gap-2 text-left"
-                  >
-                    <IconAdjustmentsHorizontal
-                      size={17}
-                      className="text-suave"
+                <section className="flex flex-wrap items-end gap-x-4 gap-y-3 rounded-2xl border border-borda p-4 sm:p-5">
+                  <div className="min-w-56 flex-1">
+                    <Selecao
+                      rotulo="Urgência"
+                      vazio={
+                        item
+                          ? `Do assunto (${NIVEIS[item.urgencia - 1].rotulo})`
+                          : "Baixa (padrão)"
+                      }
+                      value={urgencia}
+                      onChange={(e) => setUrgencia(e.currentTarget.value)}
+                      opcoes={NIVEIS}
                     />
-                    <span className="font-semibold">Atendimento</span>
-                    <span className="truncate text-xs text-suave">
-                      solicitante, urgência
-                      {item ? ` · vai para ${item.grupo.nome}` : ""}
-                    </span>
-                    <span className="ml-auto flex items-center gap-2">
-                      {prioridade && <SeloPrioridade prioridade={prioridade} />}
-                      <motion.span
-                        animate={{ rotate: atendimento ? 180 : 0 }}
-                        transition={MOLA}
-                        className="text-suave"
-                      >
-                        <IconChevronDown size={16} />
-                      </motion.span>
-                    </span>
-                  </button>
-                  <AnimatePresence initial={false}>
-                    {atendimento && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{
-                          height: "auto",
-                          opacity: 1,
-                          transition: {
-                            duration: DURACAO.base,
-                            ease: EASE_SAIDA,
-                          },
-                        }}
-                        exit={{
-                          height: 0,
-                          opacity: 0,
-                          transition: {
-                            duration: DURACAO.micro,
-                            ease: EASE_ENTRADA,
-                          },
-                        }}
-                        className="overflow-hidden"
-                      >
-                        <div className="grid gap-3 pt-4 sm:grid-cols-2">
-                          <Selecao
-                            rotulo="Solicitante"
-                            vazio={`Eu mesmo (${usuario?.nome ?? ""})`}
-                            value={solicitanteId}
-                            onChange={(e) =>
-                              setSolicitanteId(e.currentTarget.value)
-                            }
-                            opcoes={(usuarios.data ?? [])
-                              .filter((u) => u.id !== usuario?.id)
-                              .map((u) => ({ valor: u.id, rotulo: u.nome }))}
-                          />
-                          <Selecao
-                            rotulo="Urgência"
-                            vazio={
-                              item
-                                ? `Do assunto (${NIVEIS[item.urgencia - 1].rotulo})`
-                                : "Baixa (padrão)"
-                            }
-                            value={urgencia}
-                            onChange={(e) => setUrgencia(e.currentTarget.value)}
-                            opcoes={NIVEIS}
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          aria-expanded={manual}
-                          onClick={() => setManual((m) => !m)}
-                          className="mt-4 flex items-center gap-1.5 text-xs font-medium text-suave hover:text-texto"
-                        >
-                          Classificar manualmente (sobrepõe o assunto)
-                          <motion.span
-                            animate={{ rotate: manual ? 180 : 0 }}
-                            transition={MOLA}
-                          >
-                            <IconChevronDown size={14} />
-                          </motion.span>
-                        </button>
-                        {manual && (
-                          <div className="grid gap-3 pt-3 sm:grid-cols-3">
-                            <Selecao
-                              rotulo="Grupo"
-                              vazio="—"
-                              value={classe.grupo}
-                              onChange={(e) =>
-                                setClasse({
-                                  ...classe,
-                                  grupo: e.currentTarget.value,
-                                })
-                              }
-                              opcoes={(grupos.data ?? []).map((x) => ({
-                                valor: x.id,
-                                rotulo: x.nome,
-                              }))}
-                            />
-                            <Selecao
-                              rotulo="Tipo de ocorrência"
-                              vazio="—"
-                              value={classe.ocorrencia}
-                              onChange={(e) =>
-                                setClasse({
-                                  ...classe,
-                                  ocorrencia: e.currentTarget.value,
-                                })
-                              }
-                              opcoes={(ocorrencias.data ?? []).map((x) => ({
-                                valor: x.id,
-                                rotulo: x.nome,
-                              }))}
-                            />
-                            <Selecao
-                              rotulo="Categoria"
-                              vazio="—"
-                              value={classe.categoria}
-                              onChange={(e) =>
-                                setClasse({
-                                  ...classe,
-                                  categoria: e.currentTarget.value,
-                                  sub: "",
-                                })
-                              }
-                              opcoes={(categorias.data ?? []).map((x) => ({
-                                valor: x.id,
-                                rotulo: x.nome,
-                              }))}
-                            />
-                            <Selecao
-                              rotulo="Sub-categoria"
-                              vazio={
-                                classe.categoria ? "—" : "Escolha a categoria"
-                              }
-                              disabled={!classe.categoria}
-                              value={classe.sub}
-                              onChange={(e) =>
-                                setClasse({
-                                  ...classe,
-                                  sub: e.currentTarget.value,
-                                })
-                              }
-                              opcoes={(subs.data ?? []).map((x) => ({
-                                valor: x.id,
-                                rotulo: x.nome,
-                              }))}
-                            />
-                            <Selecao
-                              rotulo="Tipo"
-                              vazio="—"
-                              value={classe.tipo}
-                              onChange={(e) =>
-                                setClasse({
-                                  ...classe,
-                                  tipo: e.currentTarget.value,
-                                })
-                              }
-                              opcoes={(tipos.data ?? []).map((x) => ({
-                                valor: x.id,
-                                rotulo: x.nome,
-                              }))}
-                            />
-                          </div>
-                        )}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                  </div>
+                  <div className="flex items-center gap-2 pb-2 text-xs text-suave">
+                    {item && <span>Vai para {item.grupo.nome}</span>}
+                    {prioridade && <SeloPrioridade prioridade={prioridade} />}
+                  </div>
                 </section>
               )}
             </motion.div>

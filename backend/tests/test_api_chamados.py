@@ -139,7 +139,6 @@ def test_campos_extras_gravados_e_devolvidos_na_ordem(client):
 
 
 @pytest.mark.parametrize("ac_id, campo, valor, trecho", [
-    (5, "Tipo de Solicitação - Faturamento", None, "Preencha o campo"),
     (5, "Tipo de Solicitação - Faturamento", "Serviço", "não é uma opção"),
     (5, "Tipo de Solicitação - Faturamento", ["Ativo", "Outros"], "aceita um só valor"),
     (4, "Data de Vencimento", "30/12/2026", "Data inválida"),
@@ -150,6 +149,13 @@ def test_campos_extras_invalidos(client, ac_id, campo, valor, trecho):
     respostas = {} if valor is None else {str(c[campo]): valor}
     r = _post(client, {"auto_categoria_id": ac_id, "campos_extras": respostas})
     assert r.status_code == 422 and trecho in r.text, r.text
+
+
+def test_campos_extras_nao_sao_exigidos(client):
+    # o assunto 5 tem uma lista obrigatória, mas a tela não pede mais os campos extras
+    r = _post(client, {"auto_categoria_id": 5})
+    assert r.status_code == 201, r.text
+    assert detalhe(client, r.json()["id"], headers=LOJA)["campos_extras"] == []
 
 
 def test_campo_extra_de_outro_assunto_recusado(client):

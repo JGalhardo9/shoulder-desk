@@ -154,9 +154,7 @@ def _valor_campo(campo: CampoExtra, bruto: str | list[str] | None) -> str | None
     else:
         valores = [bruto.strip()] if bruto and bruto.strip() else []
 
-    if not valores:
-        if campo.obrigatorio:
-            raise RegraViolada(f"Preencha o campo '{campo.nome}'.")
+    if not valores:  # a tela de abrir chamado não pede mais os campos extras: nenhum é exigido
         return None
 
     if campo.tipo == TipoCampo.LISTA:
