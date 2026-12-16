@@ -20,7 +20,7 @@ export function definirUsuarioId(id: string): void {
 }
 
 /** Quem está chamando: token do Okta, ou o usuário de teste no modo dev. */
-function identificacao(): Record<string, string> {
+export function identificacao(): Record<string, string> {
   if (modoLogin() === "okta") {
     const t = tokenAtual();
     return t ? { Authorization: `Bearer ${t}` } : {};

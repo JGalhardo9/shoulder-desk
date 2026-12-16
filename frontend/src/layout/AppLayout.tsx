@@ -24,6 +24,7 @@ import { useUsuario } from "@/auth/UsuarioContexto";
 import { MenuUsuario } from "@/layout/MenuUsuario";
 import { Logo as LogoMarca, MarcaLogo } from "@/ui/Logo";
 import { Sino } from "@/layout/Sino";
+import { useTempoReal, type EstadoTempoReal } from "@/api/tempoReal";
 import {
   MENU_ADMIN,
   MENU_OPERADOR,
@@ -545,7 +546,37 @@ function Fundo() {
 /** Endereços que são estados da mesma página (ex.: modal aberto) não trocam de página. */
 const chaveDaPagina = (caminho: string) => caminho.replace(/\/novo$/, "");
 
+/** Mostra se a atualização em tempo real está ligada. */
+function AoVivo({ estado }: { estado: EstadoTempoReal }) {
+  const vivo = estado === "ao-vivo";
+  return (
+    <span
+      title={
+        vivo
+          ? "Atualização em tempo real ligada: chamados e avisos aparecem na hora."
+          : "Reconectando… enquanto isso a tela se atualiza a cada meio minuto."
+      }
+      className="mr-1 hidden items-center gap-1.5 rounded-full border border-borda px-2.5 py-1 text-[11px] font-medium text-suave sm:inline-flex"
+    >
+      <span className="relative flex size-2">
+        {vivo && (
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-60" />
+        )}
+        <span
+          className={cn(
+            "relative inline-flex size-2 rounded-full",
+            vivo ? "bg-emerald-500" : "bg-amber-500",
+          )}
+        />
+      </span>
+      {vivo ? "Ao vivo" : "Reconectando"}
+    </span>
+  );
+}
+
 export function AppLayout() {
+  const { usuario } = useUsuario();
+  const tempoReal = useTempoReal(usuario?.id);
   const [gaveta, setGaveta] = useState(false);
   const [recolhido, setRecolhido] = useState(
     () => localStorage.getItem(CHAVE_RECOLHIDO) === "1",
@@ -650,6 +681,7 @@ export function AppLayout() {
             <Logo />
           </div>
           <div className="ml-auto flex items-center gap-1.5">
+            <AoVivo estado={tempoReal} />
             <Sino />
             <BotaoTema />
             <span className="mx-1.5 h-6 w-px bg-borda" aria-hidden />

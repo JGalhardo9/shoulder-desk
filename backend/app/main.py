@@ -15,7 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app import seed
+from app import seed, tempo_real  # noqa: F401  (liga os avisos em tempo real)
 from app.api import api_router
 from app.config import get_settings
 from app.db import SessionLocal, engine, get_db
