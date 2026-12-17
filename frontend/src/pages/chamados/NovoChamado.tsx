@@ -234,7 +234,9 @@ export function CriarChamado({
 
   function enviar(e?: FormEvent) {
     e?.preventDefault();
-    if (pronto && !criar.isPending) criar.mutate();
+    // escolhendo/trocando o assunto não há o que criar (o botão some; Ctrl + Enter também não vale)
+    if (navegando || !pronto || criar.isPending) return;
+    criar.mutate();
   }
 
   // "Voltar" em todas as etapas: Setor → Área → Assunto → formulário, um passo para trás
