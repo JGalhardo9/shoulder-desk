@@ -521,6 +521,29 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Notificacao_Usuario')
     CREATE INDEX IX_Notificacao_Usuario ON desk.Notificacao(UsuarioId, LidaEm, CriadoEm DESC);
 GO
 
+/* Tags: etiquetas internas dos chamados (só operadores) */
+IF OBJECT_ID(N'desk.Tag') IS NULL
+CREATE TABLE desk.Tag (
+    Id      int IDENTITY    CONSTRAINT PK_Tag PRIMARY KEY,
+    Nome    nvarchar(50)    NOT NULL CONSTRAINT UQ_Tag_Nome UNIQUE,
+    Cor     varchar(7)      NULL,   -- #RRGGBB
+    Ativo   bit             NOT NULL CONSTRAINT DF_Tag_Ativo DEFAULT 1
+);
+GO
+
+IF OBJECT_ID(N'desk.ChamadoTag') IS NULL
+CREATE TABLE desk.ChamadoTag (
+    ChamadoId     int          NOT NULL CONSTRAINT FK_ChamadoTag_Chamado REFERENCES desk.Chamado(Id),
+    TagId         int          NOT NULL CONSTRAINT FK_ChamadoTag_Tag     REFERENCES desk.Tag(Id),
+    CriadoPorId   int          NULL     CONSTRAINT FK_ChamadoTag_Usuario REFERENCES desk.Usuario(Id),
+    CriadoEm      datetime2(0) NOT NULL CONSTRAINT DF_ChamadoTag_CriadoEm DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT PK_ChamadoTag PRIMARY KEY (ChamadoId, TagId)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ChamadoTag_Tag')
+    CREATE INDEX IX_ChamadoTag_Tag ON desk.ChamadoTag(TagId, ChamadoId);
+GO
+
 /* Token de API pessoal: só o hash é guardado; age como o dono, limitado aos escopos */
 IF OBJECT_ID(N'desk.ApiToken') IS NULL
 CREATE TABLE desk.ApiToken (
