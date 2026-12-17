@@ -25,6 +25,8 @@ from app.models.chamados import (
     Interacao,
     Notificacao,
     SugestaoIa,
+    TarefaAgendada,
+    TarefaAplicada,
 )
 from app.models.classificacao import (
     Canal,
@@ -50,5 +52,5 @@ __all__ = [
     "Canal", "Catalogo", "Categoria", "Causa", "Chamado", "ChamadoLog", "ChamadoSequencia", "Comentario",
     "ComentarioMencao", "DecisaoAprovacao", "Expediente", "Feriado", "FormaAtendimento", "FrasePronta", "Grupo", "GrupoOperador", "Setor",
     "Interacao", "MatrizPrioridade", "Notificacao", "Nivel", "Perfil", "Prioridade", "SituacaoStatus", "Sla", "Status",
-    "SubCategoria", "Terceiro", "Tipo", "TipoOcorrencia", "Unidade", "Usuario",
+    "SubCategoria", "TarefaAgendada", "TarefaAplicada", "Terceiro", "Tipo", "TipoOcorrencia", "Unidade", "Usuario",
 ]

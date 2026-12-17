@@ -262,3 +262,44 @@ class SugestaoIa(Base):
     criado_em: Mapped[datetime] = mapped_column(DataHora, default=agora_utc)
 
     chamado: Mapped[Chamado] = relationship()
+
+
+class TarefaAgendada(Base):
+    """Ação automática por tempo sobre chamados parados num status (ex.: fechar chamados em espera
+    há X dias, lembrar a equipe). Roda a cada ``intervalo_minutos`` ou na hora, pelo administrador."""
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(Unicode(150))
+    ativo: Mapped[bool] = mapped_column(Boolean, default=True)
+    acao: Mapped[str] = mapped_column(String(20))  # FECHAR | LEMBRETE
+    # quais chamados: neste status, sem movimentação há X dias (e, se informado, neste grupo)
+    status_id: Mapped[int] = mapped_column(ForeignKey("desk.Status.id"))
+    grupo_id: Mapped[int | None] = mapped_column(ForeignKey("desk.Grupo.id"))
+    dias_parado: Mapped[int] = mapped_column(Integer)
+    # FECHAR: muda para este status (finalizado/cancelado); finalizado exige a causa
+    status_destino_id: Mapped[int | None] = mapped_column(ForeignKey("desk.Status.id"))
+    causa_id: Mapped[int | None] = mapped_column(ForeignKey("desk.Causa.id"))
+    mensagem: Mapped[str | None] = mapped_column(Unicode(500))  # resposta ao solicitante (FECHAR) ou texto do aviso (LEMBRETE)
+    limite_por_execucao: Mapped[int] = mapped_column(Integer, default=50)
+    intervalo_minutos: Mapped[int] = mapped_column(Integer, default=60)
+    proxima_execucao_em: Mapped[datetime | None] = mapped_column(DataHora)
+    ultima_execucao_em: Mapped[datetime | None] = mapped_column(DataHora)
+    ultima_quantidade: Mapped[int | None] = mapped_column(Integer)  # chamados tratados na última execução
+    ultimo_erro: Mapped[str | None] = mapped_column(Unicode(500))
+    criado_por_id: Mapped[int] = mapped_column(ForeignKey("desk.Usuario.id"))  # autor das respostas automáticas
+    criado_em: Mapped[datetime] = mapped_column(DataHora, default=agora_utc)
+
+    status: Mapped[Status] = relationship(foreign_keys=[status_id])
+    grupo: Mapped[Grupo | None] = relationship()
+    status_destino: Mapped[Status | None] = relationship(foreign_keys=[status_destino_id])
+    causa: Mapped[Causa | None] = relationship()
+    criado_por: Mapped[Usuario] = relationship()
+
+
+class TarefaAplicada(Base):
+    """Chamado já tratado por uma tarefa (evita repetir o lembrete enquanto o chamado não é movimentado)."""
+
+    id: Mapped[int] = mapped_column(IdLongo, primary_key=True)
+    tarefa_id: Mapped[int] = mapped_column(ForeignKey("desk.TarefaAgendada.id"))
+    chamado_id: Mapped[int] = mapped_column(ForeignKey("desk.Chamado.id"))
+    criado_em: Mapped[datetime] = mapped_column(DataHora, default=agora_utc)

@@ -510,7 +510,7 @@ CREATE TABLE desk.Notificacao (
     UsuarioId   int             NOT NULL CONSTRAINT FK_Notificacao_Usuario REFERENCES desk.Usuario(Id), -- quem recebe
     ChamadoId   int             NOT NULL CONSTRAINT FK_Notificacao_Chamado REFERENCES desk.Chamado(Id),
     AutorId     int             NULL     CONSTRAINT FK_Notificacao_Autor REFERENCES desk.Usuario(Id), -- NULL = sistema
-    Tipo        varchar(30)     NOT NULL,   -- NOVO_CHAMADO, RESPOSTA, STATUS, TRANSFERENCIA, MENCAO, SLA_AVISO, SLA_VIOLADO...
+    Tipo        varchar(30)     NOT NULL,   -- NOVO_CHAMADO, RESPOSTA, STATUS, TRANSFERENCIA, MENCAO, SLA_AVISO, SLA_VIOLADO, LEMBRETE...
     Texto       nvarchar(300)   NOT NULL,
     CriadoEm    datetime2(0)    NOT NULL CONSTRAINT DF_Notificacao_CriadoEm DEFAULT SYSUTCDATETIME(),
     LidaEm      datetime2(0)    NULL,
@@ -519,6 +519,43 @@ CREATE TABLE desk.Notificacao (
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Notificacao_Usuario')
     CREATE INDEX IX_Notificacao_Usuario ON desk.Notificacao(UsuarioId, LidaEm, CriadoEm DESC);
+GO
+
+/* Tarefas agendadas: ação automática por tempo sobre chamados parados num status */
+IF OBJECT_ID(N'desk.TarefaAgendada') IS NULL
+CREATE TABLE desk.TarefaAgendada (
+    Id                  int IDENTITY    CONSTRAINT PK_TarefaAgendada PRIMARY KEY,
+    Nome                nvarchar(150)   NOT NULL,
+    Ativo               bit             NOT NULL CONSTRAINT DF_TarefaAgendada_Ativo DEFAULT 1,
+    Acao                varchar(20)     NOT NULL CONSTRAINT CK_TarefaAgendada_Acao CHECK (Acao IN ('FECHAR','LEMBRETE')),
+    StatusId            int             NOT NULL CONSTRAINT FK_TarefaAgendada_Status   REFERENCES desk.Status(Id),   -- chamados neste status...
+    GrupoId             int             NULL     CONSTRAINT FK_TarefaAgendada_Grupo    REFERENCES desk.Grupo(Id),    -- ...(opcional) deste grupo...
+    DiasParado          int             NOT NULL CONSTRAINT CK_TarefaAgendada_Dias CHECK (DiasParado >= 1),          -- ...sem movimentação há X dias
+    StatusDestinoId     int             NULL     CONSTRAINT FK_TarefaAgendada_Destino  REFERENCES desk.Status(Id),   -- FECHAR: finalizado/cancelado
+    CausaId             int             NULL     CONSTRAINT FK_TarefaAgendada_Causa    REFERENCES desk.Causa(Id),    -- FECHAR finalizando: causa
+    Mensagem            nvarchar(500)   NULL,
+    LimitePorExecucao   int             NOT NULL CONSTRAINT DF_TarefaAgendada_Limite DEFAULT 50 CONSTRAINT CK_TarefaAgendada_Limite CHECK (LimitePorExecucao BETWEEN 1 AND 500),
+    IntervaloMinutos    int             NOT NULL CONSTRAINT DF_TarefaAgendada_Intervalo DEFAULT 60 CONSTRAINT CK_TarefaAgendada_Intervalo CHECK (IntervaloMinutos >= 1),
+    ProximaExecucaoEm   datetime2(0)    NULL,
+    UltimaExecucaoEm    datetime2(0)    NULL,
+    UltimaQuantidade    int             NULL,
+    UltimoErro          nvarchar(500)   NULL,
+    CriadoPorId         int             NOT NULL CONSTRAINT FK_TarefaAgendada_CriadoPor REFERENCES desk.Usuario(Id), -- autor das respostas automáticas
+    CriadoEm            datetime2(0)    NOT NULL CONSTRAINT DF_TarefaAgendada_CriadoEm DEFAULT SYSUTCDATETIME()
+);
+GO
+
+/* Chamado já tratado por uma tarefa (evita repetir o lembrete) */
+IF OBJECT_ID(N'desk.TarefaAplicada') IS NULL
+CREATE TABLE desk.TarefaAplicada (
+    Id          bigint IDENTITY CONSTRAINT PK_TarefaAplicada PRIMARY KEY,
+    TarefaId    int             NOT NULL CONSTRAINT FK_TarefaAplicada_Tarefa  REFERENCES desk.TarefaAgendada(Id),
+    ChamadoId   int             NOT NULL CONSTRAINT FK_TarefaAplicada_Chamado REFERENCES desk.Chamado(Id),
+    CriadoEm    datetime2(0)    NOT NULL CONSTRAINT DF_TarefaAplicada_CriadoEm DEFAULT SYSUTCDATETIME()
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_TarefaAplicada_Tarefa')
+    CREATE INDEX IX_TarefaAplicada_Tarefa ON desk.TarefaAplicada(TarefaId, ChamadoId);
 GO
 
 /* Sugestão de solução da IA para o operador (protótipo, Engenharia de Dados) */
