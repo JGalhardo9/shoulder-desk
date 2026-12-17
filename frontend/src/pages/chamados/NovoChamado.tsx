@@ -1,30 +1,22 @@
 /**
  * "Criar Chamado": janela sobre a lista, no mesmo jeito do Portal do Solicitante do Desk.
  *
- * 1. Assunto — guiado: Setor (TI, Fiscal…) → Área que resolve → Assunto; ou busca direta.
- *    "Não encontrei" vira assunto livre, que já vai para a área escolhida.
- * 2. Ao escolher: aviso de chamados repetidos e orientação do assunto.
- * 3. Descrição + anexos. "Continuar criando" mantém a janela aberta para o próximo.
+ * Duas etapas na mesma janela:
+ * 1. Assunto — guiado (Setor → Área → Assunto, ou "Não sei"); ver GuiaAssunto.
+ * 2. Detalhes — avisos do assunto, descrição, anexos e (operador) urgência.
+ * "Voltar" desfaz um passo por vez, em qualquer ponto.
  */
 import {
   IconAlertTriangle,
+  IconArrowLeft,
   IconBulb,
   IconCheck,
-  IconArrowLeft,
-  IconChevronRight,
-  IconInfoCircle,
-  IconList,
-  IconPencilPlus,
-  IconSearch,
-  IconX,
 } from "@tabler/icons-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import {
   useId,
-  useEffect,
   useMemo,
-  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -33,7 +25,7 @@ import { useNavigate } from "react-router";
 
 import { api, enviarArquivo } from "@/api/client";
 import { useCatalogo, useMatriz } from "@/api/opcoes";
-import type { ChamadoDetalhe, ItemCatalogo, Repeticao } from "@/api/tipos";
+import type { ChamadoDetalhe } from "@/api/tipos";
 import { useUsuario } from "@/auth/UsuarioContexto";
 import { ErroCarregar } from "@/components/Pagina";
 import {
@@ -41,18 +33,23 @@ import {
   useSoltarArquivos,
   validarArquivos,
 } from "@/pages/chamados/Arquivos";
-import { IconeEquipe, IconeSetor } from "@/pages/chamados/iconesSetor";
+import { Aviso, AvisoRepeticao } from "@/pages/chamados/AvisosAssunto";
+import {
+  chaveSetor,
+  GuiaAssunto,
+  INICIO,
+  OUTRO,
+  type Caminho,
+  type Escolha,
+} from "@/pages/chamados/GuiaAssunto";
 import { SeloPrioridade } from "@/pages/chamados/visual";
 import { useAvisos } from "@/ui/Avisos";
 import { Botao } from "@/ui/Botao";
 import { Campo } from "@/ui/Campo";
 import { cn } from "@/ui/cn";
-import { DURACAO, EASE_ENTRADA, EASE_SAIDA, MOLA_VIVA } from "@/ui/movimento";
+import { DURACAO, EASE_ENTRADA, EASE_SAIDA } from "@/ui/movimento";
 import { Modal } from "@/ui/Modal";
 import { AreaTexto, Selecao } from "@/ui/Selecao";
-
-const OUTRO = "outro" as const;
-type Escolha = number | typeof OUTRO | null;
 
 const NIVEIS = [
   { valor: 1, rotulo: "Baixa" },
@@ -62,667 +59,59 @@ const NIVEIS = [
 
 const num = (v: string) => (v ? Number(v) : undefined);
 
-/** Comparação sem acento e sem maiúsculas ("configuracao" acha "CONFIGURAÇÃO"). */
-const normalizar = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase("pt-BR");
-
-/* =====================================================================
-   Assunto — guiado: Setor → Área → Assunto (ou busca direta)
-   ===================================================================== */
-
-/** Onde o solicitante está no caminho. setor: id do setor ou "outros"; area: id do grupo ou null (todas). */
-interface Caminho {
-  setor: string | null;
-  area: number | null;
-}
-const INICIO: Caminho = { setor: null, area: null };
-/** "Não sei qual área": todos os assuntos do setor. */
-const TODAS = -1;
-const SEM_SETOR = "outros";
-/* altura das listas de assunto: o que sobra da janela (90dvh) depois do cabeçalho, caminho,
-   busca e rodapé, para a lista caber inteira e só ela rolar (sem barra dentro de barra) */
-const ALTURA_LISTA = "max-h-[max(11rem,calc(90dvh-23rem))]";
-
-const chaveSetor = (i: ItemCatalogo) =>
-  i.setor ? String(i.setor.id) : SEM_SETOR;
-
-interface SetorNo {
-  chave: string;
-  nome: string;
-  descricao: string | null;
-  icone: string | null;
-  ordem: number;
-  areas: Map<number, { area: ItemCatalogo["grupo"]; total: number }>;
-}
-
-function montarSetores(itens: ItemCatalogo[]): SetorNo[] {
-  const mapa = new Map<string, SetorNo>();
-  for (const i of itens) {
-    const chave = chaveSetor(i);
-    const no = mapa.get(chave) ?? {
-      chave,
-      nome: i.setor?.nome ?? "Outros",
-      descricao: i.setor?.descricao ?? "Áreas que ainda não estão em um setor.",
-      icone: i.setor?.icone ?? null,
-      ordem: i.setor?.ordem ?? 9999,
-      areas: new Map(),
-    };
-    const a = no.areas.get(i.grupo.id) ?? { area: i.grupo, total: 0 };
-    a.total += 1;
-    no.areas.set(i.grupo.id, a);
-    mapa.set(chave, no);
-  }
-  return [...mapa.values()].sort(
-    (a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, "pt-BR"),
-  );
-}
-
-/** "TI - PAROU DE FUNCIONAR - B2C - VTEX" -> seção "PAROU DE FUNCIONAR › B2C", rótulo "VTEX". */
-function partes(i: ItemCatalogo) {
-  const c = i.caminho;
-  if (c.length <= 1) return { secao: "Geral", rotulo: i.nome };
-  return {
-    secao: (c.length >= 3 ? c.slice(1, -1) : c.slice(0, 1)).join(" › "),
-    rotulo: c.at(-1)!,
-  };
-}
-
-function CartaoOpcao({
-  i,
-  icone,
-  titulo,
-  descricao,
-  rodape,
-  tracejado,
-  aoClicar,
-}: {
-  i: number;
-  icone?: ReactNode;
-  titulo: ReactNode;
-  descricao?: ReactNode;
-  rodape?: ReactNode;
-  tracejado?: boolean;
-  aoClicar: () => void;
-}) {
-  return (
-    <motion.button
-      type="button"
-      onClick={aoClicar}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{
-        opacity: 1,
-        y: 0,
-        transition: { ...MOLA_VIVA, delay: Math.min(i, 12) * 0.03 },
-      }}
-      whileHover={{ y: -2 }}
-      whileTap={{ scale: 0.98 }}
-      className={cn(
-        "group flex min-h-28 flex-col items-start gap-2 rounded-2xl border p-4 text-left transition-colors",
-        tracejado
-          ? "border-2 border-dashed border-borda-forte text-suave hover:text-texto"
-          : "border-borda bg-superficie-2/50 hover:border-marca-500/60 hover:bg-marca-500/[0.06]",
-      )}
-    >
-      {icone && (
-        <span
-          className={cn(
-            "flex size-10 items-center justify-center rounded-xl",
-            tracejado ? "bg-superficie-2" : "bg-marca-500/10 text-marca-500",
-          )}
-        >
-          {icone}
-        </span>
-      )}
-      <span className="font-semibold">{titulo}</span>
-      {descricao && (
-        <span className="text-xs leading-relaxed text-suave">{descricao}</span>
-      )}
-      {rodape && (
-        <span className="mt-auto pt-1 text-[11px] font-medium text-suave group-hover:text-marca-500">
-          {rodape}
-        </span>
-      )}
-    </motion.button>
-  );
-}
-
-function LinhaAssunto({
-  rotulo,
-  detalhe,
-  escolhido,
-  aoClicar,
-}: {
-  rotulo: ReactNode;
-  detalhe?: ReactNode;
-  escolhido?: boolean;
-  aoClicar: () => void;
-}) {
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={aoClicar}
-        className={cn(
-          "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors",
-          escolhido
-            ? "bg-marca-500/10 text-marca-500"
-            : "hover:bg-superficie-2",
-        )}
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block font-medium">{rotulo}</span>
-          {detalhe && (
-            <span className="block truncate text-xs text-suave">{detalhe}</span>
-          )}
-        </span>
-        {escolhido ? (
-          <IconCheck size={16} className="shrink-0" />
-        ) : (
-          <IconChevronRight size={16} className="shrink-0 text-suave" />
-        )}
-      </button>
-    </li>
-  );
-}
-
-function GuiaAssunto({
-  itens,
-  escolha,
-  aoEscolher,
-  caminho,
-  aoNavegar,
-  trocando,
-  setTrocando,
-}: {
-  itens: ItemCatalogo[];
-  escolha: Escolha;
-  aoEscolher: (e: Escolha) => void;
-  caminho: Caminho;
-  aoNavegar: (c: Caminho) => void;
-  /** trocando o assunto já escolhido (o "Voltar" fica no rodapé do modal) */
-  trocando: boolean;
-  setTrocando: (v: boolean) => void;
-}) {
-  const [busca, setBusca] = useState("");
-  const campoBusca = useRef<HTMLInputElement>(null);
-  const setores = useMemo(() => montarSetores(itens), [itens]);
-  const setor = setores.find((s) => s.chave === caminho.setor);
-  const area =
-    caminho.area !== null && caminho.area > 0
-      ? setor?.areas.get(caminho.area)?.area
-      : undefined;
-  const escolhido =
-    typeof escolha === "number"
-      ? itens.find((i) => i.id === escolha)
-      : undefined;
-
-  // com o assunto escolhido, a escolha vira um resumo (dá para trocar)
-  const resumido = escolha !== null && !trocando;
-
-  // a busca vale só para o setor/área em que foi digitada
-  useEffect(() => setBusca(""), [caminho.setor, caminho.area]);
-
-  function irPara(c: Caminho) {
-    aoNavegar(c);
-  }
-
-  function abrirSetor(s: SetorNo) {
-    // setor com uma área só: já entra na área
-    irPara({
-      setor: s.chave,
-      area: s.areas.size === 1 ? [...s.areas.keys()][0] : null,
-    });
-  }
-
-  function escolher(e: Escolha, i?: ItemCatalogo) {
-    if (i) aoNavegar({ setor: chaveSetor(i), area: i.grupo.id });
-    aoEscolher(e);
-    setBusca("");
-    setTrocando(false);
-  }
-
-  const termos = normalizar(busca).split(/\s+/).filter(Boolean);
-  // passo 2: assuntos do setor que batem com a busca
-  const encontrados = termos.length
-    ? itens.filter(
-        (i) =>
-          chaveSetor(i) === caminho.setor &&
-          termos.every((t) =>
-            normalizar(
-              `${i.nome} ${i.grupo.nome} ${i.setor?.nome ?? ""}`,
-            ).includes(t),
-          ),
-      )
-    : [];
-
-  // assuntos do passo 3 (área escolhida, ou o setor todo)
-  const daVez = setor
-    ? itens.filter(
-        (i) =>
-          chaveSetor(i) === setor.chave &&
-          (caminho.area === null ||
-            caminho.area === TODAS ||
-            i.grupo.id === caminho.area) &&
-          termos.every((t) => normalizar(i.nome).includes(t)),
-      )
-    : [];
-  const secoes = new Map<string, ItemCatalogo[]>();
-  for (const i of daVez) {
-    const { secao } = partes(i);
-    secoes.set(secao, [...(secoes.get(secao) ?? []), i]);
-  }
-  const passo = !setor
-    ? 1
-    : caminho.area === null && setor.areas.size > 1
-      ? 2
-      : 3;
-
-  if (resumido) {
-    return (
-      <div className="flex items-center gap-3 rounded-2xl border border-marca-500/40 bg-marca-500/[0.05] p-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-marca-500/10 text-marca-500">
-          {escolhido ? (
-            <IconeSetor nome={escolhido.setor?.icone} size={20} />
-          ) : (
-            <IconPencilPlus size={20} />
-          )}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-xs text-suave">
-            {escolhido
-              ? `${escolhido.setor?.nome ?? "Outros"} › ${escolhido.grupo.nome}`
-              : [setor?.nome, area?.nome].filter(Boolean).join(" › ") ||
-                "Sem área definida"}
-          </span>
-          <span className="block font-medium">
-            {escolhido
-              ? partes(escolhido).rotulo
-              : "Outro assunto (descrever com minhas palavras)"}
-          </span>
-          {escolhido && (
-            <span className="block truncate text-xs text-suave">
-              {partes(escolhido).secao}
-            </span>
-          )}
-        </span>
-        <Botao
-          type="button"
-          variante="fantasma"
-          tamanho="sm"
-          onClick={() => setTrocando(true)}
-        >
-          Trocar
-        </Botao>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-4">
-      {/* caminho */}
-      <nav
-        aria-label="Caminho"
-        className="flex flex-wrap items-center gap-1 text-sm"
-      >
-        <Passo
-          numero={1}
-          ativo={passo === 1}
-          feito={!!setor}
-          onClick={() => irPara(INICIO)}
-        >
-          {setor ? setor.nome : "Setor"}
-        </Passo>
-        <IconChevronRight size={14} className="text-suave" />
-        <Passo
-          numero={2}
-          ativo={passo === 2}
-          feito={passo === 3 && !!setor}
-          disabled={!setor || setor.areas.size === 1}
-          onClick={() => setor && irPara({ setor: setor.chave, area: null })}
-        >
-          {area
-            ? area.nome
-            : passo === 3 && setor && setor.areas.size > 1
-              ? "Todas as áreas"
-              : "Área"}
-        </Passo>
-        <IconChevronRight size={14} className="text-suave" />
-        <Passo numero={3} ativo={passo === 3} disabled>
-          Assunto
-        </Passo>
-        {trocando && (
-          <button
-            type="button"
-            onClick={() => setTrocando(false)}
-            className="ml-auto text-xs font-medium text-suave hover:text-texto"
-          >
-            Manter o assunto escolhido
-          </button>
-        )}
-      </nav>
-      {/* busca: só depois de escolher o setor (procura no setor ou na área) */}
-      {setor && (
-        <Campo
-          ref={campoBusca}
-          data-autofocus
-          aria-label="Buscar assunto"
-          placeholder={`Buscar assunto em ${area?.nome ?? setor.nome} (ex.: impressora, acesso…)`}
-          icone={<IconSearch size={15} />}
-          value={busca}
-          onChange={(e) => setBusca(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && busca)
-              (e.stopPropagation(), setBusca(""));
-            if (e.key === "Enter" && encontrados.length)
-              (e.preventDefault(), escolher(encontrados[0].id, encontrados[0]));
-          }}
-          direita={
-            busca ? (
-              <button
-                type="button"
-                aria-label="Limpar busca"
-                onClick={() => (setBusca(""), campoBusca.current?.focus())}
-                className="rounded-md p-0.5 text-suave hover:text-texto"
-              >
-                <IconX size={14} />
-              </button>
-            ) : undefined
-          }
-        />
-      )}
-      {passo === 2 && busca ? (
-        <div className="rounded-2xl border border-borda p-1.5">
-          <ul
-            className={cn(ALTURA_LISTA, "overflow-y-auto overscroll-contain")}
-            data-lenis-prevent
-            aria-label="Assuntos encontrados"
-          >
-            {encontrados.slice(0, 60).map((i) => (
-              <LinhaAssunto
-                key={i.id}
-                rotulo={i.nome}
-                detalhe={`${i.setor?.nome ?? "Outros"} › ${i.grupo.nome}`}
-                escolhido={escolha === i.id}
-                aoClicar={() => escolher(i.id, i)}
-              />
-            ))}
-            {encontrados.length === 0 && (
-              <li className="px-3 py-2 text-sm text-suave">
-                Nenhum assunto com “{busca}”.
-              </li>
-            )}
-            <LinhaAssunto
-              rotulo={
-                <span className="flex items-center gap-2">
-                  <IconPencilPlus size={15} /> Não encontrei: descrever com
-                  minhas palavras
-                </span>
-              }
-              aoClicar={() => escolher(OUTRO)}
-            />
-          </ul>
-        </div>
-      ) : (
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={`${passo}-${caminho.setor}-${caminho.area}`}
-            initial={{ opacity: 0, x: 12 }}
-            animate={{
-              opacity: 1,
-              x: 0,
-              transition: { duration: DURACAO.base, ease: EASE_SAIDA },
-            }}
-            exit={{
-              opacity: 0,
-              x: -12,
-              transition: { duration: DURACAO.micro, ease: EASE_ENTRADA },
-            }}
-          >
-            {passo === 1 && (
-              <>
-                <p className="mb-3 text-sm text-suave">
-                  Qual setor da empresa resolve o seu pedido?
-                </p>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {setores.map((s, i) => (
-                    <CartaoOpcao
-                      key={s.chave}
-                      i={i}
-                      icone={<IconeSetor nome={s.icone} size={20} />}
-                      titulo={s.nome}
-                      descricao={s.descricao}
-                      rodape={
-                        s.areas.size === 1
-                          ? [...s.areas.values()][0].area.nome
-                          : `${s.areas.size} áreas`
-                      }
-                      aoClicar={() => abrirSetor(s)}
-                    />
-                  ))}
-                  <CartaoOpcao
-                    i={setores.length}
-                    tracejado
-                    icone={<IconPencilPlus size={20} />}
-                    titulo="Não sei / não encontrei"
-                    descricao="Descreva com suas palavras: a equipe encaminha para a área certa."
-                    aoClicar={() => escolher(OUTRO)}
-                  />
-                </div>
-              </>
-            )}
-
-            {passo === 2 && setor && (
-              <>
-                <p className="mb-3 text-sm text-suave">
-                  Qual área de {setor.nome} cuida disso?
-                </p>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {[...setor.areas.values()]
-                    .sort((a, b) =>
-                      a.area.nome.localeCompare(b.area.nome, "pt-BR"),
-                    )
-                    .map(({ area: a, total }, i) => (
-                      <CartaoOpcao
-                        key={a.id}
-                        i={i}
-                        icone={<IconeEquipe nome={a.icone} size={20} />}
-                        titulo={a.nome}
-                        descricao={a.descricao}
-                        rodape={`${total} ${total === 1 ? "assunto" : "assuntos"}`}
-                        aoClicar={() =>
-                          irPara({ setor: setor.chave, area: a.id })
-                        }
-                      />
-                    ))}
-                  <CartaoOpcao
-                    i={setor.areas.size}
-                    tracejado
-                    icone={<IconList size={20} />}
-                    titulo="Não sei qual área"
-                    descricao={`Ver todos os assuntos de ${setor.nome}.`}
-                    aoClicar={() => irPara({ setor: setor.chave, area: TODAS })}
-                  />
-                </div>
-              </>
-            )}
-
-            {passo === 3 && setor && (
-              <div className="flex flex-col gap-3">
-                {area?.descricao && (
-                  <p className="text-sm text-suave">{area.descricao}</p>
-                )}
-                <div
-                  className={cn(
-                    ALTURA_LISTA,
-                    "overflow-y-auto overscroll-contain rounded-2xl border border-borda p-1.5",
-                  )}
-                  data-lenis-prevent
-                >
-                  {[...secoes.entries()]
-                    .sort(([a], [b]) => a.localeCompare(b, "pt-BR"))
-                    .map(([secao, lista]) => (
-                      <section key={secao} className="mb-1">
-                        <h4 className="sticky -top-1.5 z-10 bg-superficie/95 px-3 pt-2.5 pb-1 text-[11px] font-semibold tracking-wide text-suave uppercase backdrop-blur">
-                          {secao}
-                        </h4>
-                        <ul>
-                          {lista.map((i) => (
-                            <LinhaAssunto
-                              key={i.id}
-                              rotulo={partes(i).rotulo}
-                              detalhe={
-                                caminho.area === null || caminho.area === TODAS
-                                  ? i.grupo.nome
-                                  : undefined
-                              }
-                              escolhido={escolha === i.id}
-                              aoClicar={() => escolher(i.id, i)}
-                            />
-                          ))}
-                        </ul>
-                      </section>
-                    ))}
-                  {daVez.length === 0 && (
-                    <p className="px-3 py-2 text-sm text-suave">
-                      Nenhum assunto com “{busca}”.
-                    </p>
-                  )}
-                  <ul className="mt-1 border-t border-borda pt-1">
-                    <LinhaAssunto
-                      rotulo={
-                        <span className="flex items-center gap-2">
-                          <IconPencilPlus size={15} /> Não encontrei: descrever
-                          com minhas palavras
-                        </span>
-                      }
-                      detalhe={
-                        area
-                          ? `O chamado vai direto para ${area.nome}.`
-                          : undefined
-                      }
-                      escolhido={escolha === OUTRO}
-                      aoClicar={() => escolher(OUTRO)}
-                    />
-                  </ul>
-                </div>
-              </div>
-            )}
-          </motion.div>
-        </AnimatePresence>
-      )}
-    </div>
-  );
-}
-
-function Passo({
+/** Cabeçalho de cada bloco da janela: número da etapa, título e uma linha de ajuda. */
+function Bloco({
   numero,
-  ativo,
+  titulo,
+  ajuda,
   feito,
-  disabled,
-  onClick,
+  etiqueta,
   children,
 }: {
   numero: number;
-  ativo?: boolean;
+  titulo: string;
+  ajuda?: string;
   feito?: boolean;
-  disabled?: boolean;
-  onClick?: () => void;
+  etiqueta?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled || ativo}
-      aria-current={ativo ? "step" : undefined}
-      className={cn(
-        "flex items-center gap-1.5 rounded-full py-1 pr-3 pl-1 text-sm font-medium transition-colors",
-        ativo
-          ? "bg-marca-500/10 text-marca-500"
-          : feito
-            ? "text-texto hover:bg-superficie-2"
-            : "text-suave",
-        disabled && !ativo && "cursor-default",
-      )}
-    >
-      <span
-        className={cn(
-          "flex size-5 items-center justify-center rounded-full text-[11px]",
-          ativo
-            ? "bg-marca-500 text-white"
-            : feito
+    <section className="flex flex-col gap-3" aria-label={titulo}>
+      <header className="flex items-center gap-3">
+        <span
+          aria-hidden
+          className={cn(
+            "flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+            feito
               ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-              : "bg-superficie-2",
-        )}
-      >
-        {feito && !ativo ? <IconCheck size={12} /> : numero}
-      </span>
+              : "bg-marca-500 text-white",
+          )}
+        >
+          {feito ? <IconCheck size={14} /> : numero}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-semibold">{titulo}</h3>
+          {ajuda && <p className="text-xs text-suave">{ajuda}</p>}
+        </div>
+        {etiqueta}
+      </header>
       {children}
-    </button>
+    </section>
   );
 }
 
-/* =====================================================================
-   Avisos do assunto (repetição e orientação)
-   ===================================================================== */
-
-function Aviso({
-  icone,
-  tom,
-  children,
-}: {
-  icone: ReactNode;
-  tom: "info" | "atencao";
-  children: ReactNode;
-}) {
+function Etiqueta({ obrigatorio }: { obrigatorio: boolean }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, x: -8 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0 }}
+    <span
       className={cn(
-        "flex items-start gap-2.5 rounded-xl px-3.5 py-3 text-sm",
-        tom === "info"
-          ? "bg-sky-500/10 text-sky-800 dark:text-sky-200"
-          : "bg-amber-500/10 text-amber-800 dark:text-amber-200",
+        "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
+        obrigatorio
+          ? "bg-amber-500/10 text-amber-700 dark:text-amber-300"
+          : "bg-superficie-2 text-suave",
       )}
     >
-      <span className="mt-px shrink-0">{icone}</span>
-      <div>{children}</div>
-    </motion.div>
-  );
-}
-
-function AvisoRepeticao({ item }: { item: ItemCatalogo }) {
-  const consulta = useQuery({
-    queryKey: ["catalogo", item.id, "repeticao"],
-    queryFn: () => api<Repeticao>(`/catalogo/${item.id}/repeticao`),
-  });
-  const r = consulta.data;
-  if (!r || (r.abertos === 0 && r.finalizados_recentes === 0)) return null;
-  const plural = (n: number, um: string, varios: string) =>
-    `${n} ${n === 1 ? um : varios}`;
-  return (
-    <Aviso icone={<IconInfoCircle size={18} />} tom="info">
-      {r.abertos > 0 && (
-        <p>
-          Você já possui{" "}
-          {plural(r.abertos, "chamado aberto", "chamados abertos")} com este
-          mesmo assunto.
-        </p>
-      )}
-      {r.finalizados_recentes > 0 && (
-        <p>
-          Você possui {plural(r.finalizados_recentes, "chamado", "chamados")}{" "}
-          deste mesmo assunto{" "}
-          {r.finalizados_recentes === 1 ? "finalizado" : "finalizados"} nos
-          últimos {r.dias} dias.
-        </p>
-      )}
-    </Aviso>
+      {obrigatorio ? "Obrigatório" : "Opcional"}
+    </span>
   );
 }
 
@@ -851,7 +240,9 @@ export function CriarChamado({
 
   function enviar(e?: FormEvent) {
     e?.preventDefault();
-    if (pronto && !criar.isPending) criar.mutate();
+    // escolhendo/trocando o assunto não há o que criar (o botão some; Ctrl + Enter também não vale)
+    if (navegando || !pronto || criar.isPending) return;
+    criar.mutate();
   }
 
   // "Voltar" em todas as etapas: Setor → Área → Assunto → formulário, um passo para trás
@@ -888,16 +279,23 @@ export function CriarChamado({
         Voltar
       </Botao>
       <span className="mr-auto hidden min-w-0 truncate text-xs text-suave sm:block">
-        {pronto ? "Ctrl + Enter também cria" : `Falta: ${faltando.join(", ")}`}
+        {navegando
+          ? "Escolha o assunto para continuar"
+          : pronto
+            ? "Ctrl + Enter também cria"
+            : `Falta: ${faltando.join(", ")}`}
       </span>
-      <Botao
-        type="submit"
-        form={idForm}
-        disabled={!pronto}
-        carregando={criar.isPending}
-      >
-        Criar
-      </Botao>
+      {/* durante a escolha do assunto não há o que criar ainda */}
+      {!navegando && (
+        <Botao
+          type="submit"
+          form={idForm}
+          disabled={!pronto}
+          carregando={criar.isPending}
+        >
+          Criar chamado
+        </Botao>
+      )}
     </>
   );
 
@@ -906,7 +304,7 @@ export function CriarChamado({
       aberto={aberto}
       aoFechar={fechar}
       titulo="Criar Chamado"
-      largura="xl"
+      largura="tela"
       rodape={rodape}
     >
       <form
@@ -917,13 +315,21 @@ export function CriarChamado({
         }
         {...soltar.props}
         className={cn(
-          "flex flex-col gap-5 rounded-xl transition-shadow",
+          "flex flex-col gap-6 rounded-xl transition-shadow",
           soltar.sobre && "shadow-[0_0_0_3px_rgb(109_93_252/0.4)]",
         )}
       >
-        {/* ---------- assunto ---------- */}
-        <section className="flex flex-col gap-2">
-          <span className="text-sm font-medium">Assunto</span>
+        {/* ---------- 1. assunto ---------- */}
+        <Bloco
+          numero={1}
+          titulo="Assunto"
+          ajuda={
+            navegando
+              ? "Diga sobre o que é o pedido: setor, área e assunto."
+              : undefined
+          }
+          feito={!navegando}
+        >
           {catalogo.error ? (
             <ErroCarregar erro={catalogo.error} />
           ) : catalogo.isPending ? (
@@ -939,10 +345,10 @@ export function CriarChamado({
               setTrocando={setTrocando}
             />
           )}
-        </section>
+        </Bloco>
 
         <AnimatePresence>
-          {escolheu && (
+          {!navegando && (
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{
@@ -955,94 +361,114 @@ export function CriarChamado({
                 y: 6,
                 transition: { duration: DURACAO.micro, ease: EASE_ENTRADA },
               }}
-              className="flex flex-col gap-5"
+              className="flex flex-col gap-6 border-t border-borda pt-6"
             >
-              {/* ---------- avisos e assunto livre ---------- */}
-              <div className="flex flex-col gap-2.5">
-                {item && <AvisoRepeticao key={item.id} item={item} />}
-                {item?.descricao && (
-                  <Aviso icone={<IconBulb size={18} />} tom="atencao">
-                    {item.descricao}
-                  </Aviso>
-                )}
-                {escolha === OUTRO && (
-                  <Campo
-                    rotulo="Assunto (com suas palavras)"
-                    required
-                    maxLength={300}
-                    placeholder="Resumo em uma frase"
-                    value={assuntoLivre}
-                    onChange={(e) => setAssuntoLivre(e.currentTarget.value)}
-                  />
-                )}
-              </div>
-
-              {/* ---------- descrição e anexos ---------- */}
-              <section className="flex flex-col gap-2">
-                <label className="text-sm font-medium">
-                  Descrição<span className="ml-0.5 text-marca-400">*</span>
-                </label>
-                <div className="flex flex-col gap-3">
+              <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-8">
+                {/* ---------- 2. detalhes ---------- */}
+                <Bloco
+                  numero={2}
+                  titulo="Detalhes do pedido"
+                  ajuda="Quanto mais claro, mais rápido o atendimento."
+                >
+                  {item && (
+                    <div className="flex flex-col gap-2.5">
+                      {item && <AvisoRepeticao key={item.id} item={item} />}
+                      {item?.descricao && (
+                        <Aviso icone={<IconBulb size={18} />} tom="atencao">
+                          {item.descricao}
+                        </Aviso>
+                      )}
+                    </div>
+                  )}
+                  {escolha === OUTRO && (
+                    <Campo
+                      rotulo="Assunto (com suas palavras)"
+                      required
+                      maxLength={300}
+                      placeholder="Resumo em uma frase"
+                      value={assuntoLivre}
+                      onChange={(e) => setAssuntoLivre(e.currentTarget.value)}
+                    />
+                  )}
                   <AreaTexto
-                    aria-label="Descrição"
+                    rotulo="Descrição"
                     required
                     placeholder="O que aconteceu? Desde quando? Já tentou algo?"
                     value={descricao}
                     onChange={(e) => setDescricao(e.currentTarget.value)}
-                    className="[&_textarea]:min-h-40"
+                    className="[&_textarea]:min-h-48 lg:[&_textarea]:min-h-72"
                   />
-                  <div className="flex flex-col gap-1.5">
-                    <SeletorArquivos
-                      arquivos={arquivos}
-                      aoMudar={setArquivos}
-                      desabilitado={criar.isPending}
-                    />
-                    <span
-                      className={cn(
-                        "text-[11px]",
-                        item?.exige_anexo && arquivos.length === 0
-                          ? "font-medium text-amber-600 dark:text-amber-300"
-                          : "text-suave",
-                      )}
-                    >
-                      {item?.exige_anexo && (
-                        <>
-                          <IconAlertTriangle
-                            size={12}
-                            className="mr-1 inline"
-                          />
-                          Este assunto exige pelo menos um anexo ·{" "}
-                        </>
-                      )}
-                      Tamanho máximo por arquivo: 20 MB · também dá para
-                      arrastar os arquivos para cá
-                    </span>
-                  </div>
-                </div>
-              </section>
+                </Bloco>
 
-              {/* ---------- operador: urgência ---------- */}
-              {ehOperador && (
-                <section className="flex flex-wrap items-end gap-x-4 gap-y-3 rounded-2xl border border-borda p-4 sm:p-5">
-                  <div className="min-w-56 flex-1">
-                    <Selecao
-                      rotulo="Urgência"
-                      vazio={
-                        item
-                          ? `Do assunto (${NIVEIS[item.urgencia - 1].rotulo})`
-                          : "Baixa (padrão)"
-                      }
-                      value={urgencia}
-                      onChange={(e) => setUrgencia(e.currentTarget.value)}
-                      opcoes={NIVEIS}
-                    />
-                  </div>
-                  <div className="flex items-center gap-2 pb-2 text-xs text-suave">
-                    {item && <span>Vai para {item.grupo.nome}</span>}
-                    {prioridade && <SeloPrioridade prioridade={prioridade} />}
-                  </div>
-                </section>
-              )}
+                <div className="flex flex-col gap-6">
+                  {/* ---------- anexos ---------- */}
+                  <Bloco
+                    numero={3}
+                    titulo="Anexos"
+                    ajuda="Prints, documentos ou planilhas ajudam a equipe a entender."
+                    etiqueta={<Etiqueta obrigatorio={!!item?.exige_anexo} />}
+                  >
+                    <div className="flex flex-col gap-1.5">
+                      <SeletorArquivos
+                        arquivos={arquivos}
+                        aoMudar={setArquivos}
+                        desabilitado={criar.isPending}
+                      />
+                      <span
+                        className={cn(
+                          "text-[11px]",
+                          item?.exige_anexo && arquivos.length === 0
+                            ? "font-medium text-amber-600 dark:text-amber-300"
+                            : "text-suave",
+                        )}
+                      >
+                        {item?.exige_anexo && arquivos.length === 0 && (
+                          <>
+                            <IconAlertTriangle
+                              size={12}
+                              className="mr-1 inline"
+                            />
+                            Este assunto exige pelo menos um anexo ·{" "}
+                          </>
+                        )}
+                        Tamanho máximo por arquivo: 20 MB · também dá para
+                        arrastar os arquivos para cá
+                      </span>
+                    </div>
+                  </Bloco>
+
+                  {/* ---------- operador: urgência ---------- */}
+                  {ehOperador && (
+                    <Bloco
+                      numero={4}
+                      titulo="Atendimento"
+                      ajuda="Só a equipe de atendimento vê esta parte."
+                    >
+                      <div className="flex flex-wrap items-end gap-x-4 gap-y-3 rounded-2xl border border-borda p-4">
+                        <div className="min-w-56 flex-1">
+                          <Selecao
+                            rotulo="Urgência"
+                            vazio={
+                              item
+                                ? `Do assunto (${NIVEIS[item.urgencia - 1].rotulo})`
+                                : "Baixa (padrão)"
+                            }
+                            value={urgencia}
+                            onChange={(e) => setUrgencia(e.currentTarget.value)}
+                            opcoes={NIVEIS}
+                          />
+                        </div>
+                        <div className="flex items-center gap-2 pb-2 text-xs text-suave">
+                          {item && <span>Vai para {item.grupo.nome}</span>}
+                          {prioridade && (
+                            <SeloPrioridade prioridade={prioridade} />
+                          )}
+                        </div>
+                      </div>
+                    </Bloco>
+                  )}
+                </div>
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
