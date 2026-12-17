@@ -150,4 +150,7 @@ def apagar(id_: int, db: DB):
 @router.post("/{id_}/executar", response_model=ExecucaoOut, summary="Executar agora")
 def executar_agora(id_: int, db: DB):
     obter_ou_404(db, TarefaAgendada, id_, "Tarefa")
-    return servico.executar(db, id_, agora_utc())
+    try:
+        return servico.executar(db, id_, agora_utc())
+    except servico.EmExecucao:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Esta tarefa já está sendo executada. Tente em instantes.") from None

@@ -3,6 +3,10 @@
 - Escolhe os chamados que estão no status da tarefa, sem movimentação (``atualizado_em``) há
   ``dias_parado`` dias, no máximo ``limite_por_execucao`` por vez.
 - FECHAR: responde ao solicitante e muda para o status de destino (como se o autor da tarefa fizesse).
+- Cada chamado é tratado numa transação só (mudança + linha TAREFA + marca "já tratado") e conferido
+  de novo logo antes (status, movimentação, grupo), porque a lista de candidatos é lida de uma vez.
+- Uma reserva atômica (``executando_ate``) impede o job, outro servidor e o "executar agora" de
+  rodarem a mesma tarefa ao mesmo tempo.
 - LEMBRETE: avisa (sino) os responsáveis; não repete enquanto o chamado não for movimentado.
 - Cada chamado tratado ganha uma linha ``TAREFA`` no histórico (feita pelo sistema).
 - O job de 1 minuto (``executar_vencidas``) roda as tarefas cuja hora chegou; o administrador
@@ -54,44 +58,87 @@ def _candidatos(db: Session, t: TarefaAgendada, agora: datetime):
     return consulta.order_by(Chamado.atualizado_em, Chamado.id).limit(t.limite_por_execucao)
 
 
-def _tratar(db: Session, t: TarefaAgendada, chamado: Chamado, agora: datetime) -> None:
-    if chamado.status.situacao in ENCERRADOS:
-        return
+class EmExecucao(Exception):
+    """A tarefa já está rodando (job ou outro clique em "executar agora")."""
+
+
+RESERVA_MINUTOS = 15  # se o servidor cair no meio, a reserva vence sozinha
+
+
+def _reservar(db: Session, t: TarefaAgendada, agora: datetime, so_se_vencida: bool) -> bool:
+    """Reserva atômica: só um (job, outro servidor ou clique manual) roda a tarefa por vez."""
+    filtro = [TarefaAgendada.id == t.id,
+              (TarefaAgendada.executando_ate.is_(None)) | (TarefaAgendada.executando_ate <= agora)]
+    if so_se_vencida:  # o job só pega se ainda for a hora (outro servidor pode ter acabado de rodar)
+        filtro.append((TarefaAgendada.proxima_execucao_em.is_(None)) | (TarefaAgendada.proxima_execucao_em <= agora))
+    reservou = db.execute(update(TarefaAgendada).where(*filtro)
+                          .values(executando_ate=agora + timedelta(minutes=RESERVA_MINUTOS))).rowcount
+    db.commit()
+    return bool(reservou)
+
+
+def _ainda_vale(db: Session, t: TarefaAgendada, chamado: Chamado, agora: datetime) -> bool:
+    """Os candidatos são lidos de uma vez e a execução leva tempo: confere o chamado de novo."""
+    db.refresh(chamado)
+    if chamado.status_id != t.status_id or chamado.status.situacao in ENCERRADOS:
+        return False  # mudou de status (ou já foi encerrado)
+    if chamado.atualizado_em > agora - timedelta(days=t.dias_parado):
+        return False  # foi movimentado
+    if t.grupo_id is not None and chamado.grupo_id != t.grupo_id:
+        return False
+    ja = db.scalar(select(TarefaAplicada.id).where(
+        TarefaAplicada.tarefa_id == t.id, TarefaAplicada.chamado_id == chamado.id,
+        TarefaAplicada.criado_em >= chamado.atualizado_em).limit(1))
+    return ja is None  # já tratado desde a última movimentação
+
+
+def _tratar(db: Session, t: TarefaAgendada, chamado: Chamado, agora: datetime) -> bool:
+    """Trata o chamado numa transação só: a mudança, a linha TAREFA do histórico e a marca de
+    "já tratado" gravam juntas ou nenhuma grava. False = o chamado não precisava mais."""
+    if not _ainda_vale(db, t, chamado, agora):
+        return False
     if t.acao == FECHAR:
         dados = InteracaoCriar(
             texto=t.mensagem or MENSAGEM_FECHAR.format(dias=t.dias_parado),
             status_id=t.status_destino_id, causa_id=t.causa_id)
-        registrar_interacao(db, chamado, dados, t.criado_por)  # commit dentro
+        registrar_interacao(db, chamado, dados, t.criado_por, confirmar=False)
     else:
         texto = t.mensagem or MENSAGEM_LEMBRETE.format(dias=t.dias_parado, status=chamado.status.nome)
         notificacoes.lembrete(db, chamado, texto)
     registrar_log(db, chamado, None, "TAREFA", tarefa_id=t.id, tarefa=t.nome, tipo=t.acao)
     db.add(TarefaAplicada(tarefa_id=t.id, chamado_id=chamado.id, criado_em=agora_utc()))
     db.commit()
+    return True
 
 
-def executar(db: Session, tarefa_id: int, agora: datetime | None = None) -> Resultado:
-    """Roda a tarefa agora (respeitando o limite por execução) e guarda o resultado nela."""
+def executar(db: Session, tarefa_id: int, agora: datetime | None = None, *, so_se_vencida: bool = False) -> Resultado:
+    """Roda a tarefa agora (respeitando o limite por execução) e guarda o resultado nela.
+    Levanta ``EmExecucao`` se outra execução já está em andamento."""
     agora = agora or agora_utc()
     t = db.get(TarefaAgendada, tarefa_id)
+    if not _reservar(db, t, agora, so_se_vencida):
+        raise EmExecucao
     resultado = Resultado()
     ultimo_erro = None
-    for chamado in db.scalars(_candidatos(db, t, agora)).all():
-        resultado.analisados += 1
-        try:
-            _tratar(db, t, chamado, agora)
-            resultado.tratados += 1
-        except Exception as erro:  # um chamado com problema não pode parar os outros
-            db.rollback()
-            resultado.erros += 1
-            ultimo_erro = f"Chamado {chamado.codigo}: {getattr(erro, 'detail', None) or erro}"[:500]
-            log.warning("Tarefa %s falhou no chamado %s: %s", t.id, chamado.id, erro)
-    t = db.get(TarefaAgendada, tarefa_id)
-    t.ultima_execucao_em = agora
-    t.ultima_quantidade = resultado.tratados
-    t.ultimo_erro = ultimo_erro
-    t.proxima_execucao_em = agora + timedelta(minutes=t.intervalo_minutos)
-    db.commit()
+    try:
+        for chamado in db.scalars(_candidatos(db, t, agora)).all():
+            resultado.analisados += 1
+            try:
+                if _tratar(db, t, chamado, agora):
+                    resultado.tratados += 1
+            except Exception as erro:  # um chamado com problema não pode parar os outros
+                db.rollback()
+                resultado.erros += 1
+                ultimo_erro = f"Chamado {chamado.codigo}: {getattr(erro, 'detail', None) or erro}"[:500]
+                log.warning("Tarefa %s falhou no chamado %s: %s", t.id, chamado.id, erro)
+    finally:
+        t = db.get(TarefaAgendada, tarefa_id)
+        t.ultima_execucao_em = agora
+        t.ultima_quantidade = resultado.tratados
+        t.ultimo_erro = ultimo_erro
+        t.proxima_execucao_em = agora + timedelta(minutes=t.intervalo_minutos)
+        t.executando_ate = None
+        db.commit()
     return resultado
 
 
@@ -103,17 +150,11 @@ def executar_vencidas(db: Session, agora: datetime | None = None) -> int:
         (TarefaAgendada.proxima_execucao_em.is_(None)) | (TarefaAgendada.proxima_execucao_em <= agora))).all()
     rodou = 0
     for id_ in ids:
-        # reserva a execução (vários servidores no mesmo banco: só um consegue)
-        t = db.get(TarefaAgendada, id_)
-        reservou = db.execute(update(TarefaAgendada).where(
-            TarefaAgendada.id == id_, TarefaAgendada.proxima_execucao_em == t.proxima_execucao_em,
-        ).values(proxima_execucao_em=agora + timedelta(minutes=t.intervalo_minutos))).rowcount
-        db.commit()
-        if not reservou:
-            continue
         try:
-            executar(db, id_, agora)
+            executar(db, id_, agora, so_se_vencida=True)
             rodou += 1
+        except EmExecucao:
+            continue
         except Exception:
             db.rollback()
             log.exception("Falha na tarefa agendada %s", id_)

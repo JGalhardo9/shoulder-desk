@@ -537,6 +537,7 @@ CREATE TABLE desk.TarefaAgendada (
     LimitePorExecucao   int             NOT NULL CONSTRAINT DF_TarefaAgendada_Limite DEFAULT 50 CONSTRAINT CK_TarefaAgendada_Limite CHECK (LimitePorExecucao BETWEEN 1 AND 500),
     IntervaloMinutos    int             NOT NULL CONSTRAINT DF_TarefaAgendada_Intervalo DEFAULT 60 CONSTRAINT CK_TarefaAgendada_Intervalo CHECK (IntervaloMinutos >= 1),
     ProximaExecucaoEm   datetime2(0)    NULL,
+    ExecutandoAte       datetime2(0)    NULL,   -- reserva: alguém está rodando a tarefa (vale até este momento)
     UltimaExecucaoEm    datetime2(0)    NULL,
     UltimaQuantidade    int             NULL,
     UltimoErro          nvarchar(500)   NULL,

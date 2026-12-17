@@ -129,3 +129,67 @@ def test_alterar_e_apagar(client, engine):
     assert client.post(f"/api/tarefas-agendadas/{t['id']}/executar", headers=ADMIN).json()["tratados"] == 0
     assert client.delete(f"/api/tarefas-agendadas/{t['id']}", headers=ADMIN).status_code == 204
     assert client.get(f"/api/tarefas-agendadas/{t['id']}", headers=ADMIN).status_code == 404
+
+
+def _status_do_chamado(client, id_):
+    return client.get(f"/api/chamados/{id_}", headers=OPERADOR).json()["status"]["nome"]
+
+
+def test_confere_o_chamado_de_novo_antes_de_tratar(client, engine):
+    c, = abrir_em_espera(client, engine)
+    t = tarefa(client)
+    agora = agora_utc()
+    with Session(engine) as db:
+        tarefa_db = db.get(TarefaAgendada, t["id"])
+        chamado = db.get(Chamado, c)  # candidato "lido de uma vez"
+        # enquanto isso, outro operador movimenta o chamado
+        client.post(f"/api/chamados/{c}/interacoes", json={"texto": "voltou", "status_id": _id(client, "status", "Andamento")},
+                    headers=OPERADOR)
+        assert servico._tratar(db, tarefa_db, chamado, agora) is False
+    assert _status_do_chamado(client, c) == "Andamento"
+
+    # voltou para a espera, mas movimentado agora (não está parado há 7 dias)
+    client.post(f"/api/chamados/{c}/interacoes", json={"texto": "aguardo", "status_id": _id(client, "status", "Aguardando Cliente")},
+                headers=OPERADOR)
+    with Session(engine) as db:
+        assert servico._tratar(db, db.get(TarefaAgendada, t["id"]), db.get(Chamado, c), agora) is False
+    assert _status_do_chamado(client, c) == "Aguardando Cliente"
+
+
+def test_execucao_manual_nao_roda_junto_com_outra(client, engine):
+    abrir_em_espera(client, engine)
+    t = tarefa(client)
+    url = f"/api/tarefas-agendadas/{t['id']}/executar"
+    with Session(engine) as db:  # o job está com a tarefa reservada
+        db.get(TarefaAgendada, t["id"]).executando_ate = agora_utc() + timedelta(minutes=10)
+        db.commit()
+        assert servico.executar_vencidas(db) == 0
+    assert client.post(url, headers=ADMIN).status_code == 409
+    with Session(engine) as db:  # reserva vencida (servidor caiu): libera
+        db.get(TarefaAgendada, t["id"]).executando_ate = agora_utc() - timedelta(minutes=1)
+        db.commit()
+    assert client.post(url, headers=ADMIN).json()["tratados"] == 1
+    assert client.get(f"/api/tarefas-agendadas/{t['id']}", headers=ADMIN).status_code == 200
+    with Session(engine) as db:
+        assert db.get(TarefaAgendada, t["id"]).executando_ate is None  # reserva liberada no fim
+
+
+def test_fechar_e_historico_gravam_juntos(client, engine, monkeypatch):
+    c, = abrir_em_espera(client, engine)
+    t = tarefa(client)
+
+    def quebra(*a, **k):
+        raise RuntimeError("falha no log")
+
+    monkeypatch.setattr(servico, "registrar_log", quebra)
+    r = client.post(f"/api/tarefas-agendadas/{t['id']}/executar", headers=ADMIN)
+    assert r.json() == {"analisados": 1, "tratados": 0, "erros": 1}
+    assert _status_do_chamado(client, c) == "Aguardando Cliente"  # não ficou fechado sem a linha TAREFA
+    with Session(engine) as db:
+        assert db.get(Chamado, c).resolvido_em is None
+        assert db.query(ChamadoLog).filter_by(chamado_id=c, acao="STATUS").count() == 1  # só o da espera
+    assert "falha no log" in client.get(f"/api/tarefas-agendadas/{t['id']}", headers=ADMIN).json()["ultimo_erro"]
+
+    monkeypatch.undo()
+    assert client.post(f"/api/tarefas-agendadas/{t['id']}/executar", headers=ADMIN).json()["tratados"] == 1
+    assert _status_do_chamado(client, c) == "Resolvido"

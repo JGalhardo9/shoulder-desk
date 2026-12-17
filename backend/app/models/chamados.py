@@ -283,6 +283,7 @@ class TarefaAgendada(Base):
     limite_por_execucao: Mapped[int] = mapped_column(Integer, default=50)
     intervalo_minutos: Mapped[int] = mapped_column(Integer, default=60)
     proxima_execucao_em: Mapped[datetime | None] = mapped_column(DataHora)
+    executando_ate: Mapped[datetime | None] = mapped_column(DataHora)  # reserva: alguém está rodando a tarefa
     ultima_execucao_em: Mapped[datetime | None] = mapped_column(DataHora)
     ultima_quantidade: Mapped[int | None] = mapped_column(Integer)  # chamados tratados na última execução
     ultimo_erro: Mapped[str | None] = mapped_column(Unicode(500))

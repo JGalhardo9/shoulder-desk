@@ -281,7 +281,9 @@ def abrir_chamado(db: Session, dados: ChamadoCriar, usuario: Usuario) -> Chamado
 # Interagir (responder, mudar status, transferir, finalizar...)
 # ---------------------------------------------------------------------------
 
-def registrar_interacao(db: Session, chamado: Chamado, dados: InteracaoCriar, usuario: Usuario) -> Interacao:
+def registrar_interacao(db: Session, chamado: Chamado, dados: InteracaoCriar, usuario: Usuario,
+                        confirmar: bool = True) -> Interacao:
+    """``confirmar=False`` deixa a gravação (commit) para quem chama, para juntar com outras escritas."""
     operador = _eh_operador(usuario)
     encerrado = chamado.status.situacao in ENCERRADOS
     acoes_de_operador = [dados.status_id, dados.causa_id, dados.transferir_grupo_id, dados.transferir_operador_id,
@@ -398,7 +400,10 @@ def registrar_interacao(db: Session, chamado: Chamado, dados: InteracaoCriar, us
     if aprovadores:
         aprovacoes.pedir_na_resposta(db, chamado, aprovadores, dados.aprovacao_sequencial, usuario)
     notificacoes.interacao(db, chamado, interacao, usuario, operador=operador, status_anterior=anterior)
-    db.commit()
+    if confirmar:
+        db.commit()
+    else:
+        db.flush()
     return interacao
 
 
