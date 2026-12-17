@@ -43,7 +43,7 @@ const LISTA_CURTA = 12;
 const SEM_SETOR = "outros";
 /* altura das listas de assunto: o que sobra da janela (90dvh) depois do cabeçalho, caminho,
    busca e rodapé, para a lista caber inteira e só ela rolar (sem barra dentro de barra) */
-const ALTURA_LISTA = "max-h-[max(11rem,calc(94dvh-19rem))]";
+const ALTURA_LISTA = "max-h-[max(11rem,calc(94dvh-22rem))]";
 
 export const chaveSetor = (i: ItemCatalogo) =>
   i.setor ? String(i.setor.id) : SEM_SETOR;
