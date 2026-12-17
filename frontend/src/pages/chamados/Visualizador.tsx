@@ -91,6 +91,7 @@ export function VisualizadorProvider({ anexos, children }: { anexos: Anexo[]; ch
             <motion.div
               key="painel"
               role="dialog"
+              aria-modal={cheio}
               aria-label={`Visualizar ${atual.nome_arquivo}`}
               layout
               initial={{ opacity: 0, y: 24, scale: 0.96 }}
