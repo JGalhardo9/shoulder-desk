@@ -521,6 +521,60 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Notificacao_Usuario')
     CREATE INDEX IX_Notificacao_Usuario ON desk.Notificacao(UsuarioId, LidaEm, CriadoEm DESC);
 GO
 
+/* Token de API pessoal: só o hash é guardado; age como o dono, limitado aos escopos */
+IF OBJECT_ID(N'desk.ApiToken') IS NULL
+CREATE TABLE desk.ApiToken (
+    Id            int IDENTITY    CONSTRAINT PK_ApiToken PRIMARY KEY,
+    UsuarioId     int             NOT NULL CONSTRAINT FK_ApiToken_Usuario REFERENCES desk.Usuario(Id),
+    Nome          nvarchar(100)   NOT NULL,
+    Prefixo       varchar(12)     NOT NULL,   -- começo do token, para a pessoa reconhecê-lo
+    TokenHash     varchar(64)     NOT NULL CONSTRAINT UQ_ApiToken_Hash UNIQUE,  -- SHA-256 em hexadecimal
+    Escopos       varchar(300)    NOT NULL,   -- separados por vírgula: chamados:ler, chamados:escrever...
+    ExpiraEm      datetime2(0)    NULL,
+    UltimoUsoEm   datetime2(0)    NULL,
+    RevogadoEm    datetime2(0)    NULL,
+    CriadoEm      datetime2(0)    NOT NULL CONSTRAINT DF_ApiToken_CriadoEm DEFAULT SYSUTCDATETIME()
+);
+GO
+
+/* Webhooks de saída: POST assinado (HMAC-SHA256) quando acontece um evento de chamado */
+IF OBJECT_ID(N'desk.Webhook') IS NULL
+CREATE TABLE desk.Webhook (
+    Id            int IDENTITY    CONSTRAINT PK_Webhook PRIMARY KEY,
+    Nome          nvarchar(100)   NOT NULL,
+    Url           varchar(500)    NOT NULL,
+    Segredo       varchar(100)    NOT NULL,   -- chave da assinatura
+    Eventos       varchar(500)    NOT NULL,   -- separados por vírgula: chamado.criado, chamado.status...
+    Ativo         bit             NOT NULL CONSTRAINT DF_Webhook_Ativo DEFAULT 1,
+    CriadoPorId   int             NOT NULL CONSTRAINT FK_Webhook_CriadoPor REFERENCES desk.Usuario(Id),
+    CriadoEm      datetime2(0)    NOT NULL CONSTRAINT DF_Webhook_CriadoEm DEFAULT SYSUTCDATETIME()
+);
+GO
+
+/* Fila e registro dos envios (tentativas e falhas) */
+IF OBJECT_ID(N'desk.WebhookEntrega') IS NULL
+CREATE TABLE desk.WebhookEntrega (
+    Id                  bigint IDENTITY CONSTRAINT PK_WebhookEntrega PRIMARY KEY,
+    WebhookId           int             NOT NULL CONSTRAINT FK_WebhookEntrega_Webhook REFERENCES desk.Webhook(Id),
+    Evento              varchar(50)     NOT NULL,
+    Payload             nvarchar(max)   NOT NULL,   -- JSON enviado
+    Situacao            varchar(10)     NOT NULL CONSTRAINT DF_WebhookEntrega_Situacao DEFAULT 'PENDENTE'
+                        CONSTRAINT CK_WebhookEntrega_Situacao CHECK (Situacao IN ('PENDENTE','ENVIADA','FALHA')),
+    Tentativas          int             NOT NULL CONSTRAINT DF_WebhookEntrega_Tentativas DEFAULT 0,
+    ProximaTentativaEm  datetime2(0)    NULL,
+    HttpStatus          int             NULL,
+    Erro                nvarchar(500)   NULL,
+    CriadoEm            datetime2(0)    NOT NULL CONSTRAINT DF_WebhookEntrega_CriadoEm DEFAULT SYSUTCDATETIME(),
+    EnviadaEm           datetime2(0)    NULL
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_WebhookEntrega_Fila')
+    CREATE INDEX IX_WebhookEntrega_Fila ON desk.WebhookEntrega(Situacao, ProximaTentativaEm);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_WebhookEntrega_Webhook')
+    CREATE INDEX IX_WebhookEntrega_Webhook ON desk.WebhookEntrega(WebhookId, Id DESC);
+GO
+
 /* Tarefas agendadas: ação automática por tempo sobre chamados parados num status */
 IF OBJECT_ID(N'desk.TarefaAgendada') IS NULL
 CREATE TABLE desk.TarefaAgendada (
