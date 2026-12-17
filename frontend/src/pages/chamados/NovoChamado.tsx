@@ -82,6 +82,9 @@ const INICIO: Caminho = { setor: null, area: null };
 /** "Não sei qual área": todos os assuntos do setor. */
 const TODAS = -1;
 const SEM_SETOR = "outros";
+/* altura das listas de assunto: o que sobra da janela (90dvh) depois do cabeçalho, caminho,
+   busca e rodapé, para a lista caber inteira e só ela rolar (sem barra dentro de barra) */
+const ALTURA_LISTA = "max-h-[max(11rem,calc(90dvh-23rem))]";
 
 const chaveSetor = (i: ItemCatalogo) =>
   i.setor ? String(i.setor.id) : SEM_SETOR;
@@ -433,7 +436,7 @@ function GuiaAssunto({
       {passo === 2 && busca ? (
         <div className="rounded-2xl border border-borda p-1.5">
           <ul
-            className="max-h-80 overflow-y-auto overscroll-contain"
+            className={cn(ALTURA_LISTA, "overflow-y-auto overscroll-contain")}
             data-lenis-prevent
             aria-label="Assuntos encontrados"
           >
@@ -552,14 +555,17 @@ function GuiaAssunto({
                   <p className="text-sm text-suave">{area.descricao}</p>
                 )}
                 <div
-                  className="max-h-[22rem] overflow-y-auto overscroll-contain rounded-2xl border border-borda p-1.5"
+                  className={cn(
+                    ALTURA_LISTA,
+                    "overflow-y-auto overscroll-contain rounded-2xl border border-borda p-1.5",
+                  )}
                   data-lenis-prevent
                 >
                   {[...secoes.entries()]
                     .sort(([a], [b]) => a.localeCompare(b, "pt-BR"))
                     .map(([secao, lista]) => (
                       <section key={secao} className="mb-1">
-                        <h4 className="sticky top-0 z-10 bg-superficie/95 px-3 pt-2.5 pb-1 text-[11px] font-semibold tracking-wide text-suave uppercase backdrop-blur">
+                        <h4 className="sticky -top-1.5 z-10 bg-superficie/95 px-3 pt-2.5 pb-1 text-[11px] font-semibold tracking-wide text-suave uppercase backdrop-blur">
                           {secao}
                         </h4>
                         <ul>

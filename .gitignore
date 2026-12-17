@@ -29,3 +29,6 @@ uploads/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Frontend
+*.tsbuildinfo

@@ -44,6 +44,11 @@ const Contexto = createContext<((a: Anexo) => void) | null>(null);
 /** Abre o visualizador; fora do provedor, devolve null (aí o anexo só baixa). */
 export const useAbrirAnexo = () => useContext(Contexto);
 
+const ContextoAberto = createContext(false);
+
+/** true enquanto o visualizador está aberto (o botão do Claude se esconde, pois ocupam o mesmo canto). */
+export const useVisualizadorAberto = () => useContext(ContextoAberto);
+
 export function VisualizadorProvider({ anexos, children }: { anexos: Anexo[]; children: ReactNode }) {
   const visiveis = useMemo(() => anexos.filter(podeVisualizar), [anexos]);
   const [atualId, setAtualId] = useState<number | null>(null);
@@ -74,7 +79,7 @@ export function VisualizadorProvider({ anexos, children }: { anexos: Anexo[]; ch
 
   return (
     <Contexto.Provider value={abrir}>
-      {children}
+      <ContextoAberto.Provider value={atual !== null}>{children}</ContextoAberto.Provider>
       <AnimatePresence>
         {atual && (
           <>
@@ -91,6 +96,7 @@ export function VisualizadorProvider({ anexos, children }: { anexos: Anexo[]; ch
             <motion.div
               key="painel"
               role="dialog"
+              aria-modal={cheio}
               aria-label={`Visualizar ${atual.nome_arquivo}`}
               layout
               initial={{ opacity: 0, y: 24, scale: 0.96 }}
