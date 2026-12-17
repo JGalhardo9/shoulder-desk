@@ -44,13 +44,23 @@ from app.models.classificacao import (
     TipoOcorrencia,
 )
 from app.models.enums import DecisaoAprovacao, Nivel, Perfil, SituacaoStatus, TipoCampo
-from app.models.estrutura import Grupo, GrupoOperador, Setor, Terceiro, Unidade, Usuario
+from app.models.estrutura import (
+    ApiToken,
+    Grupo,
+    GrupoOperador,
+    Setor,
+    Terceiro,
+    Unidade,
+    Usuario,
+    Webhook,
+    WebhookEntrega,
+)
 
 __all__ = [
-    "Anexo", "Aprovacao", "AutoCategoria", "AutoCategoriaAprovador", "AutoCategoriaCampoExtra", "AutoCategoriaCatalogo",
+    "Anexo", "ApiToken", "Aprovacao", "AutoCategoria", "AutoCategoriaAprovador", "AutoCategoriaCampoExtra", "AutoCategoriaCatalogo",
     "Base", "CampoExtra", "ChamadoCampoExtra", "TipoCampo",
     "Canal", "Catalogo", "Categoria", "Causa", "Chamado", "ChamadoLog", "ChamadoSequencia", "Comentario",
     "ComentarioMencao", "DecisaoAprovacao", "Expediente", "Feriado", "FormaAtendimento", "FrasePronta", "Grupo", "GrupoOperador", "Setor",
     "Interacao", "MatrizPrioridade", "Notificacao", "Nivel", "Perfil", "Prioridade", "SituacaoStatus", "Sla", "Status",
-    "SubCategoria", "TarefaAgendada", "TarefaAplicada", "Terceiro", "Tipo", "TipoOcorrencia", "Unidade", "Usuario",
+    "SubCategoria", "TarefaAgendada", "TarefaAplicada", "Terceiro", "Tipo", "TipoOcorrencia", "Unidade", "Usuario", "Webhook", "WebhookEntrega",
 ]

@@ -2,6 +2,8 @@
 
 - AUTH_MODO=okta (produção): token do Okta em ``Authorization: Bearer``. Na primeira
   entrada a pessoa é cadastrada como solicitante; quem está bloqueado em Acessos não entra.
+- Token de API pessoal (``Authorization: Bearer sdk_...``): vale nos dois modos, com os
+  escopos dele (ver app/services/tokens_api.py).
 - AUTH_MODO=dev (padrão, desenvolvimento): cabeçalho ``X-Usuario-Id``.
   Nunca usar em produção: qualquer um pode se passar por outro usuário.
 """
@@ -18,13 +20,19 @@ from app.auth_okta import Identidade, TokenInvalido, identidade_do_token
 from app.config import get_settings
 from app.db import get_db
 from app.models import Perfil, Unidade, Usuario
+from app.services import tokens_api
 
 
 def usuario_atual(
+    request: Request,
     x_usuario_id: Annotated[int | None, Header(description="Só no modo dev: id do usuário (1 admin, 2 operador, 3 loja)")] = None,
     authorization: Annotated[str | None, Header(description="Modo okta: Bearer <token de acesso do Okta>")] = None,
     db: Session = Depends(get_db),
 ) -> Usuario:
+    tipo, _, token = (authorization or "").partition(" ")
+    if tipo.lower() == "bearer" and token.startswith(tokens_api.PREFIXO):
+        # token de API pessoal (vale em qualquer modo de login)
+        return tokens_api.usuario_do_token(db, token, request.method, request.url.path)
     if get_settings().usa_okta:
         return _pelo_okta(authorization, db)
     if x_usuario_id is None:
