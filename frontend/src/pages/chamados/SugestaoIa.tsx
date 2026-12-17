@@ -127,7 +127,12 @@ export function SugestaoIa({ chamado }: { chamado: ChamadoDetalhe }) {
   const [aberto, setAberto] = useState(false);
   useEffect(() => {
     if (!aberto) return;
-    const tecla = (e: KeyboardEvent) => e.key === "Escape" && setAberto(false);
+    const tecla = (e: KeyboardEvent) => {
+      // com uma janela (Modal) aberta por cima, o Esc é dela: não fecha o painel junto
+      if (e.key !== "Escape" || document.querySelector('[aria-modal="true"]'))
+        return;
+      setAberto(false);
+    };
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
   }, [aberto]);
@@ -138,11 +143,12 @@ export function SugestaoIa({ chamado }: { chamado: ChamadoDetalhe }) {
 
   // botão com o símbolo do Claude no canto da tela; o painel abre acima dele
   return createPortal(
-    <div className="fixed right-5 bottom-5 z-40 flex flex-col items-end gap-3">
+    <div className="fixed right-5 bottom-5 z-30 flex flex-col items-end gap-3">
       <AnimatePresence>
         {aberto && (
           <motion.div
             role="dialog"
+            aria-modal="false"
             aria-label="Sugestão do Claude"
             initial={{ opacity: 0, y: 12, scale: 0.97 }}
             animate={{
@@ -180,7 +186,9 @@ export function SugestaoIa({ chamado }: { chamado: ChamadoDetalhe }) {
           aberto ? "Fechar sugestão do Claude" : "Pedir sugestão ao Claude"
         }
         title={
-          situacao.disponivel ? "Sugestão do Claude" : (situacao.motivo ?? "")
+          situacao.disponivel
+            ? "Sugestão do Claude"
+            : (situacao.motivo ?? "Sugestão ainda não liberada nesta área")
         }
         whileHover={{ scale: 1.04, y: -1 }}
         whileTap={{ scale: 0.97 }}
