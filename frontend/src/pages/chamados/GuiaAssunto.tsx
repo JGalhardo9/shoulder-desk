@@ -41,7 +41,7 @@ const TODAS = -1;
 const SEM_SETOR = "outros";
 /* altura das listas de assunto: o que sobra da janela (90dvh) depois do cabeçalho, caminho,
    busca e rodapé, para a lista caber inteira e só ela rolar (sem barra dentro de barra) */
-const ALTURA_LISTA = "max-h-[max(11rem,calc(90dvh-23rem))]";
+const ALTURA_LISTA = "max-h-[max(11rem,calc(94dvh-23rem))]";
 
 export const chaveSetor = (i: ItemCatalogo) =>
   i.setor ? String(i.setor.id) : SEM_SETOR;
@@ -443,7 +443,7 @@ export function GuiaAssunto({
                 <p className="mb-3 text-sm text-suave">
                   Qual setor da empresa resolve o seu pedido?
                 </p>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                   {setores.map((s, i) => (
                     <CartaoOpcao
                       key={s.chave}
@@ -476,7 +476,7 @@ export function GuiaAssunto({
                 <p className="mb-3 text-sm text-suave">
                   Qual área de {setor.nome} cuida disso?
                 </p>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                   {[...setor.areas.values()]
                     .sort((a, b) =>
                       a.area.nome.localeCompare(b.area.nome, "pt-BR"),

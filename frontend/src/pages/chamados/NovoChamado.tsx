@@ -14,7 +14,13 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useId,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useNavigate } from "react-router";
 
 import { api, enviarArquivo } from "@/api/client";
@@ -298,7 +304,7 @@ export function CriarChamado({
       aberto={aberto}
       aoFechar={fechar}
       titulo="Criar Chamado"
-      largura="xl"
+      largura="tela"
       rodape={rodape}
     >
       <form
@@ -357,106 +363,112 @@ export function CriarChamado({
               }}
               className="flex flex-col gap-6 border-t border-borda pt-6"
             >
-              {/* ---------- 2. detalhes ---------- */}
-              <Bloco
-                numero={2}
-                titulo="Detalhes do pedido"
-                ajuda="Quanto mais claro, mais rápido o atendimento."
-              >
-                {item && (
-                  <div className="flex flex-col gap-2.5">
-                    {item && <AvisoRepeticao key={item.id} item={item} />}
-                    {item?.descricao && (
-                      <Aviso icone={<IconBulb size={18} />} tom="atencao">
-                        {item.descricao}
-                      </Aviso>
-                    )}
-                  </div>
-                )}
-                {escolha === OUTRO && (
-                  <Campo
-                    rotulo="Assunto (com suas palavras)"
-                    required
-                    maxLength={300}
-                    placeholder="Resumo em uma frase"
-                    value={assuntoLivre}
-                    onChange={(e) => setAssuntoLivre(e.currentTarget.value)}
-                  />
-                )}
-                <AreaTexto
-                  rotulo="Descrição"
-                  required
-                  placeholder="O que aconteceu? Desde quando? Já tentou algo?"
-                  value={descricao}
-                  onChange={(e) => setDescricao(e.currentTarget.value)}
-                  className="[&_textarea]:min-h-40"
-                />
-              </Bloco>
-
-              {/* ---------- anexos ---------- */}
-              <Bloco
-                numero={3}
-                titulo="Anexos"
-                ajuda="Prints, documentos ou planilhas ajudam a equipe a entender."
-                etiqueta={<Etiqueta obrigatorio={!!item?.exige_anexo} />}
-              >
-                <div className="flex flex-col gap-1.5">
-                  <SeletorArquivos
-                    arquivos={arquivos}
-                    aoMudar={setArquivos}
-                    desabilitado={criar.isPending}
-                  />
-                  <span
-                    className={cn(
-                      "text-[11px]",
-                      item?.exige_anexo && arquivos.length === 0
-                        ? "font-medium text-amber-600 dark:text-amber-300"
-                        : "text-suave",
-                    )}
-                  >
-                    {item?.exige_anexo && arquivos.length === 0 && (
-                      <>
-                        <IconAlertTriangle
-                          size={12}
-                          className="mr-1 inline"
-                        />
-                        Este assunto exige pelo menos um anexo ·{" "}
-                      </>
-                    )}
-                    Tamanho máximo por arquivo: 20 MB · também dá para arrastar
-                    os arquivos para cá
-                  </span>
-                </div>
-              </Bloco>
-
-              {/* ---------- operador: urgência ---------- */}
-              {ehOperador && (
+              <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-8">
+                {/* ---------- 2. detalhes ---------- */}
                 <Bloco
-                  numero={4}
-                  titulo="Atendimento"
-                  ajuda="Só a equipe de atendimento vê esta parte."
+                  numero={2}
+                  titulo="Detalhes do pedido"
+                  ajuda="Quanto mais claro, mais rápido o atendimento."
                 >
-                  <div className="flex flex-wrap items-end gap-x-4 gap-y-3 rounded-2xl border border-borda p-4">
-                    <div className="min-w-56 flex-1">
-                      <Selecao
-                        rotulo="Urgência"
-                        vazio={
-                          item
-                            ? `Do assunto (${NIVEIS[item.urgencia - 1].rotulo})`
-                            : "Baixa (padrão)"
-                        }
-                        value={urgencia}
-                        onChange={(e) => setUrgencia(e.currentTarget.value)}
-                        opcoes={NIVEIS}
-                      />
+                  {item && (
+                    <div className="flex flex-col gap-2.5">
+                      {item && <AvisoRepeticao key={item.id} item={item} />}
+                      {item?.descricao && (
+                        <Aviso icone={<IconBulb size={18} />} tom="atencao">
+                          {item.descricao}
+                        </Aviso>
+                      )}
                     </div>
-                    <div className="flex items-center gap-2 pb-2 text-xs text-suave">
-                      {item && <span>Vai para {item.grupo.nome}</span>}
-                      {prioridade && <SeloPrioridade prioridade={prioridade} />}
-                    </div>
-                  </div>
+                  )}
+                  {escolha === OUTRO && (
+                    <Campo
+                      rotulo="Assunto (com suas palavras)"
+                      required
+                      maxLength={300}
+                      placeholder="Resumo em uma frase"
+                      value={assuntoLivre}
+                      onChange={(e) => setAssuntoLivre(e.currentTarget.value)}
+                    />
+                  )}
+                  <AreaTexto
+                    rotulo="Descrição"
+                    required
+                    placeholder="O que aconteceu? Desde quando? Já tentou algo?"
+                    value={descricao}
+                    onChange={(e) => setDescricao(e.currentTarget.value)}
+                    className="[&_textarea]:min-h-48 lg:[&_textarea]:min-h-72"
+                  />
                 </Bloco>
-              )}
+
+                <div className="flex flex-col gap-6">
+                  {/* ---------- anexos ---------- */}
+                  <Bloco
+                    numero={3}
+                    titulo="Anexos"
+                    ajuda="Prints, documentos ou planilhas ajudam a equipe a entender."
+                    etiqueta={<Etiqueta obrigatorio={!!item?.exige_anexo} />}
+                  >
+                    <div className="flex flex-col gap-1.5">
+                      <SeletorArquivos
+                        arquivos={arquivos}
+                        aoMudar={setArquivos}
+                        desabilitado={criar.isPending}
+                      />
+                      <span
+                        className={cn(
+                          "text-[11px]",
+                          item?.exige_anexo && arquivos.length === 0
+                            ? "font-medium text-amber-600 dark:text-amber-300"
+                            : "text-suave",
+                        )}
+                      >
+                        {item?.exige_anexo && arquivos.length === 0 && (
+                          <>
+                            <IconAlertTriangle
+                              size={12}
+                              className="mr-1 inline"
+                            />
+                            Este assunto exige pelo menos um anexo ·{" "}
+                          </>
+                        )}
+                        Tamanho máximo por arquivo: 20 MB · também dá para
+                        arrastar os arquivos para cá
+                      </span>
+                    </div>
+                  </Bloco>
+
+                  {/* ---------- operador: urgência ---------- */}
+                  {ehOperador && (
+                    <Bloco
+                      numero={4}
+                      titulo="Atendimento"
+                      ajuda="Só a equipe de atendimento vê esta parte."
+                    >
+                      <div className="flex flex-wrap items-end gap-x-4 gap-y-3 rounded-2xl border border-borda p-4">
+                        <div className="min-w-56 flex-1">
+                          <Selecao
+                            rotulo="Urgência"
+                            vazio={
+                              item
+                                ? `Do assunto (${NIVEIS[item.urgencia - 1].rotulo})`
+                                : "Baixa (padrão)"
+                            }
+                            value={urgencia}
+                            onChange={(e) => setUrgencia(e.currentTarget.value)}
+                            opcoes={NIVEIS}
+                          />
+                        </div>
+                        <div className="flex items-center gap-2 pb-2 text-xs text-suave">
+                          {item && <span>Vai para {item.grupo.nome}</span>}
+                          {prioridade && (
+                            <SeloPrioridade prioridade={prioridade} />
+                          )}
+                        </div>
+                      </div>
+                    </Bloco>
+                  )}
+                </div>
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
