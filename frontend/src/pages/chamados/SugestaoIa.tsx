@@ -7,21 +7,29 @@ import {
   IconSparkles,
   IconThumbDown,
   IconThumbUp,
+  IconX,
 } from "@tabler/icons-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type UseMutationResult,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router";
 
 import { api } from "@/api/client";
 import type { ChamadoDetalhe } from "@/api/tipos";
 import { useUsuario } from "@/auth/UsuarioContexto";
-import { Cartao } from "@/components/Pagina";
 import { Codigo } from "@/pages/chamados/visual";
 import { useAvisos } from "@/ui/Avisos";
 import { Botao } from "@/ui/Botao";
 import { cn } from "@/ui/cn";
 import { Selo } from "@/ui/Controles";
 import { tempoRelativo } from "@/ui/formato";
+import { LogoClaude } from "@/ui/LogoClaude";
 import { EASE_SAIDA } from "@/ui/movimento";
 
 type Nivel = "baixa" | "media" | "alta";
@@ -78,7 +86,8 @@ const CONFIANCA = {
   baixa: { rotulo: "Confiança baixa", cor: "amarelo" },
 } as const;
 
-/** Cartão da IA na tela do chamado: só para operadores e só nas áreas liberadas. */
+/** Símbolo do Claude no canto da tela do chamado (só operadores); abre o painel da sugestão.
+ *  Nas áreas não liberadas o painel explica onde a sugestão está disponível. */
 export function SugestaoIa({ chamado }: { chamado: ChamadoDetalhe }) {
   const { ehOperador } = useUsuario();
   const avisar = useAvisos();
@@ -115,20 +124,114 @@ export function SugestaoIa({ chamado }: { chamado: ChamadoDetalhe }) {
     },
   });
 
+  const [aberto, setAberto] = useState(false);
+  useEffect(() => {
+    if (!aberto) return;
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && setAberto(false);
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [aberto]);
+
   const situacao = consulta.data;
   if (!ehOperador || !situacao) return null;
   const sugestao = situacao.sugestao;
-  if (!situacao.disponivel && !sugestao) return null;
 
+  // botão com o símbolo do Claude no canto da tela; o painel abre acima dele
+  return createPortal(
+    <div className="fixed right-5 bottom-5 z-40 flex flex-col items-end gap-3">
+      <AnimatePresence>
+        {aberto && (
+          <motion.div
+            role="dialog"
+            aria-label="Sugestão do Claude"
+            initial={{ opacity: 0, y: 12, scale: 0.97 }}
+            animate={{
+              opacity: 1,
+              y: 0,
+              scale: 1,
+              transition: { duration: 0.25, ease: EASE_SAIDA },
+            }}
+            exit={{
+              opacity: 0,
+              y: 8,
+              scale: 0.98,
+              transition: { duration: 0.15 },
+            }}
+            style={{ transformOrigin: "bottom right" }}
+            data-lenis-prevent
+            className="flex max-h-[min(78dvh,720px)] w-[min(460px,calc(100vw-2.5rem))] flex-col overflow-y-auto overscroll-contain rounded-2xl border border-borda bg-superficie shadow-2xl shadow-black/40"
+          >
+            <PainelIa
+              situacao={situacao}
+              sugestao={sugestao}
+              gerar={gerar}
+              avaliar={avaliar}
+              avisar={avisar}
+              fechar={() => setAberto(false)}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <motion.button
+        type="button"
+        onClick={() => setAberto((a) => !a)}
+        aria-expanded={aberto}
+        aria-label={
+          aberto ? "Fechar sugestão do Claude" : "Pedir sugestão ao Claude"
+        }
+        title={
+          situacao.disponivel ? "Sugestão do Claude" : (situacao.motivo ?? "")
+        }
+        whileHover={{ scale: 1.04, y: -1 }}
+        whileTap={{ scale: 0.97 }}
+        className={cn(
+          "relative flex items-center gap-2 rounded-full bg-[#D97757] py-2.5 pr-5 pl-3.5 text-sm font-semibold text-white shadow-lg shadow-[#D97757]/40 ring-1 ring-white/20 transition-colors hover:bg-[#C96442]",
+          !situacao.disponivel && !sugestao && "bg-[#D97757]/80",
+        )}
+      >
+        <LogoClaude
+          size={22}
+          cor="#fff"
+          className={cn(
+            gerar.isPending && "animate-spin [animation-duration:2.5s]",
+          )}
+        />
+        {gerar.isPending
+          ? "Claude analisando…"
+          : sugestao
+            ? "Ver sugestão do Claude"
+            : "Sugestão do Claude"}
+        {sugestao && !aberto && (
+          <span className="absolute -top-0.5 -right-0.5 size-3.5 rounded-full border-2 border-white bg-emerald-500" />
+        )}
+      </motion.button>
+    </div>,
+    document.body,
+  );
+}
+
+function PainelIa({
+  situacao,
+  sugestao,
+  gerar,
+  avaliar,
+  avisar,
+  fechar,
+}: {
+  situacao: SituacaoIa;
+  sugestao: Sugestao | null;
+  gerar: UseMutationResult<Sugestao, Error, void>;
+  avaliar: UseMutationResult<Sugestao, Error, { id: number; util: boolean }>;
+  avisar: ReturnType<typeof useAvisos>;
+  fechar: () => void;
+}) {
   return (
-    <Cartao className="overflow-hidden border-marca-500/25">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-marca-500/[0.06] px-4 py-3">
-        <div className="flex items-center gap-2">
-          <span className="grid size-7 place-items-center rounded-lg bg-marca-500/15 text-marca-600 dark:text-marca-300">
-            <IconSparkles size={16} />
-          </span>
+    <>
+      <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-borda bg-superficie/95 px-4 py-3 backdrop-blur">
+        <div className="flex items-center gap-2.5">
+          <LogoClaude size={22} />
           <div>
-            <h2 className="text-sm font-semibold">Sugestão da IA</h2>
+            <h2 className="text-sm font-semibold">Sugestão do Claude</h2>
             <p className="text-xs text-suave">
               {sugestao
                 ? `${tempoRelativo(sugestao.criado_em)} · ${sugestao.consultas} consulta(s)`
@@ -136,7 +239,29 @@ export function SugestaoIa({ chamado }: { chamado: ChamadoDetalhe }) {
             </p>
           </div>
         </div>
-        {situacao.disponivel && (
+        <button
+          type="button"
+          onClick={fechar}
+          aria-label="Fechar"
+          className="ml-auto rounded-md p-1 text-suave hover:bg-superficie-2 hover:text-texto"
+        >
+          <IconX size={16} />
+        </button>
+      </div>
+
+      {!situacao.disponivel && (
+        <p className="px-4 py-3 text-sm text-suave">
+          {situacao.motivo ?? "A sugestão não está disponível neste chamado."}
+        </p>
+      )}
+
+      {situacao.disponivel && (
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <p className="text-xs text-suave">
+            {sugestao
+              ? "Quer uma análise nova com os dados de agora?"
+              : "O Claude olha os bancos e os chamados antigos e sugere a solução."}
+          </p>
           <Botao
             tamanho="sm"
             variante={sugestao ? "fantasma" : "primario"}
@@ -152,8 +277,8 @@ export function SugestaoIa({ chamado }: { chamado: ChamadoDetalhe }) {
                 ? "Gerar de novo"
                 : "Sugerir solução"}
           </Botao>
-        )}
-      </div>
+        </div>
+      )}
 
       <AnimatePresence initial={false}>
         {gerar.isPending && (
@@ -358,6 +483,6 @@ export function SugestaoIa({ chamado }: { chamado: ChamadoDetalhe }) {
           </div>
         </motion.div>
       )}
-    </Cartao>
+    </>
   );
 }
