@@ -47,7 +47,7 @@ const ICONE: Record<TipoNotificacao, { Icone: Icon; tom: string }> = {
   SLA_VIOLADO: { Icone: IconAlarm, tom: "bg-red-500/12 text-red-500" },
   SLA_AVISO: {
     Icone: IconAlertTriangle,
-    tom: "bg-yellow-500/12 text-yellow-500",
+    tom: "bg-amber-500/12 text-amber-600 dark:text-amber-400",
   },
   LEMBRETE: { Icone: IconClockHour4, tom: "bg-sky-500/12 text-sky-500" },
   APROVACAO: { Icone: IconChecklist, tom: "bg-amber-500/12 text-amber-600" },
