@@ -8,12 +8,12 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.api.usuario_atual import OperadorAtual, UsuarioAtual, eh_operador
 from app.config import get_settings
 from app.db import get_db
-from app.models import Anexo, Aprovacao, Chamado, Interacao, Status, Usuario
+from app.models import Anexo, Aprovacao, Chamado, Interacao, Status, Tag, Usuario
 from app.models.base import agora_utc
 from app.schemas.chamados import (
     Aba,
@@ -82,6 +82,7 @@ def listar(
     operador_id: int | None = None,
     solicitante_id: int | None = None,
     prioridade_id: int | None = None,
+    tag_id: list[int] | None = Query(None, description="Só operadores. Repetido = o chamado precisa ter todas"),
     busca: str | None = Query(None, description="Código, assunto ou nome do solicitante"),
     pagina: int = Query(1, ge=1),
     tamanho: int = Query(30, ge=1, le=100),
@@ -92,6 +93,9 @@ def listar(
                           (Chamado.prioridade_id, prioridade_id)]:
         if valor is not None:
             filtros.append(coluna == valor)
+    if tag_id and eh_operador(usuario):  # etiqueta é interna: o solicitante nem percebe o filtro
+        for t in dict.fromkeys(tag_id):
+            filtros.append(Chamado.tags.any(Tag.id == t))
     if busca and busca.strip():
         termo = f"%{busca.strip()}%"
         filtros.append(or_(Chamado.codigo.ilike(termo), Chamado.assunto.ilike(termo),
@@ -99,7 +103,7 @@ def listar(
 
     total = db.scalar(select(func.count(Chamado.id)).where(*filtros))
     chamados = db.scalars(
-        select(Chamado).where(*filtros)
+        select(Chamado).where(*filtros).options(selectinload(Chamado.tags))
         .order_by(Chamado.criado_em.desc(), Chamado.id.desc())
         .offset((pagina - 1) * tamanho).limit(tamanho)
     ).all()
@@ -118,6 +122,8 @@ def listar(
     itens = []
     for c in chamados:
         item = ChamadoItem.model_validate(c)
+        if not operador:
+            item.tags = []
         if calendario:
             resumo = sla_servico.resumo(c, agora, calendario)
             item.sla_resumo = SlaResumo.model_validate(resumo) if resumo else None
@@ -166,11 +172,12 @@ def _detalhe(db: Session, chamado: Chamado, usuario: Usuario) -> ChamadoDetalhe:
     dados = {campo: getattr(chamado, campo) for campo in ChamadoDetalhe.model_fields
              if hasattr(chamado, campo)
              and campo not in ("interacoes", "anexos", "comentarios", "logs", "campos_extras", "sla_resumo",
-                               "aprovacoes")}
+                               "aprovacoes", "tags")}
     return ChamadoDetalhe.model_validate({
         **dados,
         "total_interacoes": len(interacoes),
         "total_anexos": len(anexos),
+        "tags": chamado.tags if operador else [],
         "interacoes": interacoes,
         "anexos": anexos,
         "campos_extras": regras.respostas_campos_extras(chamado),

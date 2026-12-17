@@ -114,6 +114,8 @@ class Chamado(Base):
     aprovacoes: Mapped[list["Aprovacao"]] = relationship(back_populates="chamado", order_by="Aprovacao.ordem")
     logs: Mapped[list["ChamadoLog"]] = relationship(back_populates="chamado")
     campos_extras: Mapped[list["ChamadoCampoExtra"]] = relationship(back_populates="chamado")
+    # etiquetas internas (só operadores veem); quem grava usa ChamadoTag
+    tags: Mapped[list["Tag"]] = relationship(secondary="desk.ChamadoTag", order_by="Tag.nome", viewonly=True)
 
 
 class ChamadoCampoExtra(Base):
@@ -303,4 +305,20 @@ class TarefaAplicada(Base):
     id: Mapped[int] = mapped_column(IdLongo, primary_key=True)
     tarefa_id: Mapped[int] = mapped_column(ForeignKey("desk.TarefaAgendada.id"))
     chamado_id: Mapped[int] = mapped_column(ForeignKey("desk.Chamado.id"))
+    criado_em: Mapped[datetime] = mapped_column(DataHora, default=agora_utc)
+
+
+class Tag(Base):
+    """Etiqueta interna para organizar chamados (só operadores veem e usam)."""
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(Unicode(50), unique=True)
+    cor: Mapped[str | None] = mapped_column(String(7))  # #RRGGBB
+    ativo: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ChamadoTag(Base):
+    chamado_id: Mapped[int] = mapped_column(ForeignKey("desk.Chamado.id"), primary_key=True, autoincrement=False)
+    tag_id: Mapped[int] = mapped_column(ForeignKey("desk.Tag.id"), primary_key=True, autoincrement=False)
+    criado_por_id: Mapped[int | None] = mapped_column(ForeignKey("desk.Usuario.id"))
     criado_em: Mapped[datetime] = mapped_column(DataHora, default=agora_utc)

@@ -45,7 +45,7 @@ AREAS = {
     "formas-atendimento": "cadastros", "causas": "cadastros", "terceiros": "cadastros", "catalogos": "cadastros",
     "sub-categorias": "cadastros", "status": "cadastros", "unidades": "cadastros", "prioridades": "cadastros",
     "campos-extras": "cadastros", "auto-categorias": "cadastros", "setores": "cadastros", "grupos": "cadastros",
-    "sla": "cadastros", "expediente": "cadastros", "feriados": "cadastros",
+    "sla": "cadastros", "tags": "cadastros", "expediente": "cadastros", "feriados": "cadastros",
 }
 
 

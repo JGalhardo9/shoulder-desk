@@ -104,6 +104,10 @@ class SlaResumo(BaseModel):
     situacao: str  # no_prazo | em_risco | atrasado | pausado | cumprido | violado | cancelado
 
 
+class TagRef(Ref):
+    cor: str | None
+
+
 class ChamadoItem(_Orm):
     id: int
     codigo: str
@@ -120,6 +124,7 @@ class ChamadoItem(_Orm):
     sla_resumo: SlaResumo | None = None  # só para operadores
     total_interacoes: int = 0
     total_anexos: int = 0
+    tags: list[TagRef] = []  # só para operadores
 
 
 class Pagina(BaseModel):
