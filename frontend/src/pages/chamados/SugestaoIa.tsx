@@ -29,6 +29,7 @@ import { Botao } from "@/ui/Botao";
 import { cn } from "@/ui/cn";
 import { Selo } from "@/ui/Controles";
 import { tempoRelativo } from "@/ui/formato";
+import { useVisualizadorAberto } from "@/pages/chamados/Visualizador";
 import { LogoClaude } from "@/ui/LogoClaude";
 import { EASE_SAIDA } from "@/ui/movimento";
 
@@ -125,6 +126,11 @@ export function SugestaoIa({ chamado }: { chamado: ChamadoDetalhe }) {
   });
 
   const [aberto, setAberto] = useState(false);
+  // o visualizador de anexos ocupa o mesmo canto: fecha o painel e esconde o botão enquanto ele estiver aberto
+  const visualizando = useVisualizadorAberto();
+  useEffect(() => {
+    if (visualizando) setAberto(false);
+  }, [visualizando]);
   useEffect(() => {
     if (!aberto) return;
     const tecla = (e: KeyboardEvent) => {
@@ -138,7 +144,7 @@ export function SugestaoIa({ chamado }: { chamado: ChamadoDetalhe }) {
   }, [aberto]);
 
   const situacao = consulta.data;
-  if (!ehOperador || !situacao) return null;
+  if (!ehOperador || !situacao || visualizando) return null;
   const sugestao = situacao.sugestao;
 
   // botão com o símbolo do Claude no canto da tela; o painel abre acima dele
