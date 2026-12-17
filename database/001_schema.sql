@@ -356,6 +356,7 @@ CREATE TABLE desk.Chamado (
     SlaViolado              bit             NOT NULL CONSTRAINT DF_Chamado_SlaViolado DEFAULT 0,
     SlaPausadoEm            datetime2(0)    NULL,   -- início da pausa atual (status pausado ou encerrado)
     SlaMinutosPausado       int             NOT NULL CONSTRAINT DF_Chamado_SlaMinutosPausado DEFAULT 0, -- minutos úteis já pausados
+    SlaAvisado              bit             NOT NULL CONSTRAINT DF_Chamado_SlaAvisado DEFAULT 0,         -- já avisou que o prazo está perto de vencer (volta a 0 se o prazo muda)
 
     -- agenda
     AgendamentoInicio       datetime2(0)    NULL,
@@ -504,7 +505,7 @@ CREATE TABLE desk.Notificacao (
     UsuarioId   int             NOT NULL CONSTRAINT FK_Notificacao_Usuario REFERENCES desk.Usuario(Id), -- quem recebe
     ChamadoId   int             NOT NULL CONSTRAINT FK_Notificacao_Chamado REFERENCES desk.Chamado(Id),
     AutorId     int             NULL     CONSTRAINT FK_Notificacao_Autor REFERENCES desk.Usuario(Id), -- NULL = sistema
-    Tipo        varchar(30)     NOT NULL,   -- NOVO_CHAMADO, RESPOSTA, STATUS, TRANSFERENCIA, MENCAO, SLA_VIOLADO...
+    Tipo        varchar(30)     NOT NULL,   -- NOVO_CHAMADO, RESPOSTA, STATUS, TRANSFERENCIA, MENCAO, SLA_AVISO, SLA_VIOLADO...
     Texto       nvarchar(300)   NOT NULL,
     CriadoEm    datetime2(0)    NOT NULL CONSTRAINT DF_Notificacao_CriadoEm DEFAULT SYSUTCDATETIME(),
     LidaEm      datetime2(0)    NULL,

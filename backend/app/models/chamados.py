@@ -70,6 +70,7 @@ class Chamado(Base):
     # pausa: status "pausado" ou chamado encerrado. O tempo pausado (em minutos úteis) empurra os prazos.
     sla_pausado_em: Mapped[datetime | None] = mapped_column(DataHora)
     sla_minutos_pausado: Mapped[int] = mapped_column(Integer, default=0)
+    sla_avisado: Mapped[bool] = mapped_column(Boolean, default=False)  # aviso de "vence em breve" já enviado
 
     # agenda
     agendamento_inicio: Mapped[datetime | None] = mapped_column(DataHora)
