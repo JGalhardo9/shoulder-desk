@@ -38,10 +38,12 @@ export interface Caminho {
 export const INICIO: Caminho = { setor: null, area: null };
 /** "Não sei qual área": todos os assuntos do setor. */
 const TODAS = -1;
+/** áreas com até este tanto de assuntos não mostram a barra de busca */
+const LISTA_CURTA = 12;
 const SEM_SETOR = "outros";
 /* altura das listas de assunto: o que sobra da janela (90dvh) depois do cabeçalho, caminho,
    busca e rodapé, para a lista caber inteira e só ela rolar (sem barra dentro de barra) */
-const ALTURA_LISTA = "max-h-[max(11rem,calc(94dvh-23rem))]";
+const ALTURA_LISTA = "max-h-[max(11rem,calc(94dvh-19rem))]";
 
 export const chaveSetor = (i: ItemCatalogo) =>
   i.setor ? String(i.setor.id) : SEM_SETOR;
@@ -163,7 +165,7 @@ function LinhaAssunto({
         type="button"
         onClick={aoClicar}
         className={cn(
-          "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors",
+          "flex w-full items-center gap-3 rounded-xl px-3.5 py-3.5 text-left text-sm transition-colors",
           escolhido
             ? "bg-marca-500/10 text-marca-500"
             : "hover:bg-superficie-2",
@@ -266,6 +268,16 @@ export function GuiaAssunto({
           termos.every((t) => normalizar(i.nome).includes(t)),
       )
     : [];
+  // lista curta (ex.: Engenharia de Dados): cabe inteira, a busca só atrapalha
+  const totalDaVez = setor
+    ? itens.filter(
+        (i) =>
+          chaveSetor(i) === setor.chave &&
+          (caminho.area === null ||
+            caminho.area === TODAS ||
+            i.grupo.id === caminho.area),
+      ).length
+    : 0;
   const secoes = new Map<string, ItemCatalogo[]>();
   for (const i of daVez) {
     const { secao } = partes(i);
@@ -361,7 +373,7 @@ export function GuiaAssunto({
         )}
       </nav>
       {/* busca: só depois de escolher o setor (procura no setor ou na área) */}
-      {setor && (
+      {setor && !(passo === 3 && totalDaVez <= LISTA_CURTA) && (
         <Campo
           ref={campoBusca}
           data-autofocus
@@ -508,21 +520,18 @@ export function GuiaAssunto({
 
             {passo === 3 && setor && (
               <div className="flex flex-col gap-3">
-                {area?.descricao && (
-                  <p className="text-sm text-suave">{area.descricao}</p>
-                )}
                 <div
                   className={cn(
                     ALTURA_LISTA,
-                    "overflow-y-auto overscroll-contain rounded-2xl border border-borda p-1.5",
+                    "overflow-y-auto overscroll-contain rounded-2xl border border-borda p-2",
                   )}
                   data-lenis-prevent
                 >
                   {[...secoes.entries()]
                     .sort(([a], [b]) => a.localeCompare(b, "pt-BR"))
                     .map(([secao, lista]) => (
-                      <section key={secao} className="mb-1">
-                        <h4 className="sticky -top-1.5 z-10 bg-superficie/95 px-3 pt-2.5 pb-1 text-[11px] font-semibold tracking-wide text-suave uppercase backdrop-blur">
+                      <section key={secao} className="mb-2">
+                        <h4 className="sticky -top-1.5 z-10 bg-superficie/95 px-3.5 pt-4 pb-1.5 text-[11px] font-semibold tracking-wide text-suave uppercase backdrop-blur">
                           {secao}
                         </h4>
                         <ul>
