@@ -374,6 +374,11 @@ CREATE TABLE desk.Chamado (
 );
 GO
 
+-- Bancos criados antes do aviso de SLA: a criação da tabela acima não roda de novo, então acrescenta a coluna
+IF COL_LENGTH(N'desk.Chamado', N'SlaAvisado') IS NULL
+    ALTER TABLE desk.Chamado ADD SlaAvisado bit NOT NULL CONSTRAINT DF_Chamado_SlaAvisado DEFAULT 0;
+GO
+
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Chamado_Status_Grupo')
     CREATE INDEX IX_Chamado_Status_Grupo ON desk.Chamado(StatusId, GrupoId) INCLUDE (OperadorId, PrioridadeId, SlaExpiraEm);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Chamado_Operador')
