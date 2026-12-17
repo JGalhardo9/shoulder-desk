@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth_okta import Identidade, TokenInvalido, identidade_do_token
+from app import auditoria
 from app.config import get_settings
 from app.db import get_db
 from app.models import Perfil, Unidade, Usuario
@@ -29,6 +30,13 @@ def usuario_atual(
     authorization: Annotated[str | None, Header(description="Modo okta: Bearer <token de acesso do Okta>")] = None,
     db: Session = Depends(get_db),
 ) -> Usuario:
+    usuario = _identificar(request, x_usuario_id, authorization, db)
+    tipo, _, token = (authorization or "").partition(" ")
+    auditoria.definir_autor(db, usuario.id, via_token=tipo.lower() == "bearer" and token.startswith(tokens_api.PREFIXO))
+    return usuario
+
+
+def _identificar(request: Request, x_usuario_id: int | None, authorization: str | None, db: Session) -> Usuario:
     tipo, _, token = (authorization or "").partition(" ")
     if tipo.lower() == "bearer" and token.startswith(tokens_api.PREFIXO):
         # token de API pessoal (vale em qualquer modo de login)

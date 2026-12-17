@@ -9,6 +9,8 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.auditoria import SEM_AUDITORIA
+
 from app.models import (
     Expediente,
     Feriado,
@@ -145,6 +147,7 @@ ICONE_GRUPOS = {
 
 def garantir_icones_grupos(db: Session) -> bool:
     """Dá a imagem inicial às equipes que ainda não têm (bancos de antes dos ícones de equipe)."""
+    db.info[SEM_AUDITORIA] = True  # carga inicial não é alteração de ninguém
     mudou = False
     for g in db.scalars(select(Grupo).where(Grupo.icone.is_(None), Grupo.nome.in_(ICONE_GRUPOS))):
         g.icone = ICONE_GRUPOS[g.nome]
@@ -154,6 +157,7 @@ def garantir_icones_grupos(db: Session) -> bool:
 
 def garantir_sla(db: Session) -> bool:
     """Cadastra SLA, expediente e feriados iniciais se ainda não houver (bancos criados antes da parte 10)."""
+    db.info[SEM_AUDITORIA] = True  # carga inicial não é alteração de ninguém
     carregou = False
     if db.scalar(select(Sla.id).limit(1)) is None:
         db.add_all(Sla(prioridade_id=p, nome=n, minutos=m) for p, n, m in SLAS)
@@ -169,6 +173,7 @@ def garantir_sla(db: Session) -> bool:
 
 def garantir_setores(db: Session) -> bool:
     """Cadastra os setores iniciais e liga as áreas (grupos) a eles, se ainda não houver setor."""
+    db.info[SEM_AUDITORIA] = True  # carga inicial não é alteração de ninguém
     if db.scalar(select(Setor.id).limit(1)) is not None:
         return False
     grupos = {g.nome: g for g in db.scalars(select(Grupo))}
@@ -186,6 +191,7 @@ def garantir_setores(db: Session) -> bool:
 
 def carregar(db: Session) -> bool:
     """Carrega os dados iniciais se o banco estiver vazio. Retorna True se carregou."""
+    db.info[SEM_AUDITORIA] = True  # carga inicial não é alteração de ninguém
     if db.scalar(select(Status.id).limit(1)) is not None:
         return False
 
