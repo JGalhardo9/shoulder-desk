@@ -10,6 +10,8 @@ Como funciona:
 - Cumprido ao finalizar o chamado.
 - Violação: marcada ao finalizar depois do prazo, ou pela verificação periódica
   (``verificar_violacoes``) quando o prazo passa com o chamado aberto.
+- Escalonamento: a mesma verificação avisa (sino) os responsáveis ``AVISO_MINUTOS`` antes de
+  vencer e de novo ao vencer; ``sla_avisado`` evita repetir o primeiro aviso.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from app.models import Chamado, Expediente, Feriado, Sla, SituacaoStatus
 from app.models.base import agora_utc
 
 RISCO = 0.2  # "em risco" quando resta 20% do prazo ou menos
+AVISO_MINUTOS = 15  # aviso no sino quando faltam 15 min (ou menos) para vencer
 _MAX_DIAS = 3660  # proteção: calendário sem nenhum dia útil
 
 
@@ -125,6 +128,7 @@ def recalcular_prazo(chamado: Chamado, cal: Calendario) -> None:
         return
     if chamado.resolvido_em is None:
         chamado.sla_expira_em = cal.somar(chamado.criado_em, sla.minutos + (chamado.sla_minutos_pausado or 0))
+        chamado.sla_avisado = False  # prazo novo: o aviso de "vence em breve" vale de novo
 
 
 def iniciar(db: Session, chamado: Chamado, cal: Calendario | None = None) -> None:
@@ -172,26 +176,39 @@ def _encerrar(chamado: Chamado, agora: datetime, finalizado: bool) -> None:
         chamado.sla_pausado_em = agora  # se reabrir, o tempo fechado não conta
 
 
+def _abertos_com_prazo():
+    return select(Chamado).where(
+        Chamado.resolvido_em.is_(None),
+        Chamado.cancelado_em.is_(None),
+        Chamado.sla_pausado_em.is_(None),
+        Chamado.sla_violado.is_(False),
+    )
+
+
 def verificar_violacoes(db: Session, agora: datetime | None = None) -> int:
-    """Marca os chamados cujo prazo passou sem solução. Retorna quantos marcou."""
+    """Avisa os que estão perto de vencer e marca os que venceram. Retorna quantos marcou como vencidos."""
     from app.services import notificacoes
     from app.services.chamados import registrar_log  # evita import circular
 
     agora = agora or agora_utc()
-    vencidos = db.scalars(
-        select(Chamado).where(
-            Chamado.resolvido_em.is_(None),
-            Chamado.cancelado_em.is_(None),
-            Chamado.sla_pausado_em.is_(None),
-            Chamado.sla_expira_em < agora,
-            Chamado.sla_violado.is_(False),
+    perto = db.scalars(
+        _abertos_com_prazo().where(
+            Chamado.sla_avisado.is_(False),
+            Chamado.sla_expira_em >= agora,
+            Chamado.sla_expira_em <= agora + timedelta(minutes=AVISO_MINUTOS),
         )
     ).all()
+    for c in perto:
+        c.sla_avisado = True
+        notificacoes.sla_perto_de_vencer(db, c, max(1, -(-int((c.sla_expira_em - agora).total_seconds()) // 60)))
+
+    vencidos = db.scalars(_abertos_com_prazo().where(Chamado.sla_expira_em < agora)).all()
     for c in vencidos:
         c.sla_violado = True
+        c.sla_avisado = True
         registrar_log(db, c, None, "SLA_VIOLADO", prazo=c.sla_expira_em)
         notificacoes.sla_vencido(db, c)
-    if vencidos:
+    if perto or vencidos:
         db.commit()
     return len(vencidos)
 

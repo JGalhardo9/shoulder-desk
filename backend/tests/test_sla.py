@@ -180,3 +180,14 @@ def test_feriados(client):
     assert client.post("/api/feriados", json={"data": "2026-01-25", "nome": "X"}, headers=ADMIN).status_code == 409
     assert client.delete(f"/api/feriados/{r.json()['id']}", headers=OPERADOR).status_code == 403
     assert client.delete(f"/api/feriados/{r.json()['id']}", headers=ADMIN).status_code == 204
+
+
+def test_prazo_novo_zera_o_aviso(client, engine):
+    c = abrir(client)
+    with Session(engine) as db:
+        chamado = db.get(Chamado, c["id"])
+        chamado.sla_avisado = True
+        db.commit()
+    client.patch(f"/api/chamados/{c['id']}", json={"impacto": 1, "urgencia": 1}, headers=OPERADOR)
+    with Session(engine) as db:
+        assert db.get(Chamado, c["id"]).sla_avisado is False

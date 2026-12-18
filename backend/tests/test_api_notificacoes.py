@@ -1,6 +1,6 @@
 """O sino: quem recebe cada aviso e marcar como lido."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -88,6 +88,53 @@ def test_sla_vencido_avisa_a_fila(client, engine):
         db.commit()
         sla_servico.verificar_violacoes(db)
     assert [n["tipo"] for n in avisos(client, OPERADOR)["itens"]] == ["SLA_VIOLADO", "NOVO_CHAMADO"]
+
+
+def test_sla_perto_de_vencer_avisa_uma_vez(client, engine):
+    c = abrir_em_sistemas(client)
+    agora = datetime(2030, 1, 1, 12, 0)
+    with Session(engine) as db:
+        db.get(Chamado, c["id"]).sla_expira_em = agora + timedelta(minutes=10)
+        db.commit()
+        assert sla_servico.verificar_violacoes(db, agora) == 0
+        assert sla_servico.verificar_violacoes(db, agora + timedelta(minutes=1)) == 0  # sem aviso repetido
+    itens = avisos(client, OPERADOR)["itens"]
+    assert [n["tipo"] for n in itens] == ["SLA_AVISO", "NOVO_CHAMADO"]
+    assert "10 min" in itens[0]["texto"]
+
+
+def test_sla_longe_do_prazo_nao_avisa(client, engine):
+    c = abrir_em_sistemas(client)
+    agora = datetime(2030, 1, 1, 12, 0)
+    with Session(engine) as db:
+        db.get(Chamado, c["id"]).sla_expira_em = agora + timedelta(minutes=16)
+        db.commit()
+        sla_servico.verificar_violacoes(db, agora)
+    assert [n["tipo"] for n in avisos(client, OPERADOR)["itens"]] == ["NOVO_CHAMADO"]
+
+
+def test_sla_aviso_e_depois_vencimento(client, engine):
+    c = abrir_em_sistemas(client)
+    agora = datetime(2030, 1, 1, 12, 0)
+    with Session(engine) as db:
+        db.get(Chamado, c["id"]).sla_expira_em = agora + timedelta(minutes=5)
+        db.commit()
+        sla_servico.verificar_violacoes(db, agora)
+        assert sla_servico.verificar_violacoes(db, agora + timedelta(minutes=6)) == 1
+        sla_servico.verificar_violacoes(db, agora + timedelta(minutes=7))
+    assert [n["tipo"] for n in avisos(client, OPERADOR)["itens"]] == ["SLA_VIOLADO", "SLA_AVISO", "NOVO_CHAMADO"]
+
+
+def test_sla_pausado_nao_avisa(client, engine):
+    c = abrir_em_sistemas(client)
+    agora = datetime(2030, 1, 1, 12, 0)
+    with Session(engine) as db:
+        ch = db.get(Chamado, c["id"])
+        ch.sla_expira_em = agora + timedelta(minutes=5)
+        ch.sla_pausado_em = agora
+        db.commit()
+        sla_servico.verificar_violacoes(db, agora)
+    assert [n["tipo"] for n in avisos(client, OPERADOR)["itens"]] == ["NOVO_CHAMADO"]
 
 
 def test_marcar_lidas(client):
