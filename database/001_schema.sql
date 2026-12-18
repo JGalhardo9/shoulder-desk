@@ -521,6 +521,29 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Notificacao_Usuario')
     CREATE INDEX IX_Notificacao_Usuario ON desk.Notificacao(UsuarioId, LidaEm, CriadoEm DESC);
 GO
 
+/* Auditoria do sistema: quem alterou cadastros, SLA e acessos (só se grava e se consulta) */
+IF OBJECT_ID(N'desk.AuditoriaLog') IS NULL
+CREATE TABLE desk.AuditoriaLog (
+    Id          bigint IDENTITY CONSTRAINT PK_AuditoriaLog PRIMARY KEY,
+    CriadoEm    datetime2(0)    NOT NULL CONSTRAINT DF_AuditoriaLog_CriadoEm DEFAULT SYSUTCDATETIME(),
+    UsuarioId   int             NULL CONSTRAINT FK_AuditoriaLog_Usuario REFERENCES desk.Usuario(Id), -- NULL = sistema
+    Origem      varchar(10)     NOT NULL,   -- USUARIO | TOKEN | SISTEMA
+    Area        varchar(10)     NOT NULL,   -- CADASTROS | SLA | ACESSOS
+    Entidade    varchar(50)     NOT NULL,   -- nome da tabela alterada
+    RegistroId  varchar(40)     NOT NULL,
+    Rotulo      nvarchar(200)   NULL,       -- nome do registro na hora da alteração
+    Acao        varchar(10)     NOT NULL CONSTRAINT CK_AuditoriaLog_Acao CHECK (Acao IN ('CRIAR','ALTERAR','APAGAR')),
+    Antes       nvarchar(max)   NULL,       -- JSON: só os campos que mudaram
+    Depois      nvarchar(max)   NULL
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditoriaLog_CriadoEm')
+    CREATE INDEX IX_AuditoriaLog_CriadoEm ON desk.AuditoriaLog(CriadoEm DESC);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditoriaLog_Registro')
+    CREATE INDEX IX_AuditoriaLog_Registro ON desk.AuditoriaLog(Entidade, RegistroId, Id DESC);
+GO
+
 /* Tags: etiquetas internas dos chamados (só operadores) */
 IF OBJECT_ID(N'desk.Tag') IS NULL
 CREATE TABLE desk.Tag (

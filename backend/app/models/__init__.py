@@ -3,6 +3,7 @@
 Importar daqui garante que todas as tabelas estão registradas em Base.metadata.
 """
 
+from app.models.auditoria import AuditoriaLog
 from app.models.base import Base
 from app.models.catalogo import (
     AutoCategoria,
@@ -59,7 +60,7 @@ from app.models.estrutura import (
 )
 
 __all__ = [
-    "Anexo", "ApiToken", "Aprovacao", "AutoCategoria", "AutoCategoriaAprovador", "AutoCategoriaCampoExtra", "AutoCategoriaCatalogo",
+    "Anexo", "ApiToken", "Aprovacao", "AuditoriaLog", "AutoCategoria", "AutoCategoriaAprovador", "AutoCategoriaCampoExtra", "AutoCategoriaCatalogo",
     "Base", "CampoExtra", "ChamadoCampoExtra", "TipoCampo",
     "Canal", "Catalogo", "Categoria", "Causa", "Chamado", "ChamadoLog", "ChamadoSequencia", "Comentario",
     "ComentarioMencao", "DecisaoAprovacao", "Expediente", "Feriado", "FormaAtendimento", "FrasePronta", "Grupo", "GrupoOperador", "Setor",
