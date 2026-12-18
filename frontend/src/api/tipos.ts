@@ -325,6 +325,8 @@ export type TipoNotificacao =
   | "ASSUMIDO"
   | "MENCAO"
   | "SLA_VIOLADO"
+  | "SLA_AVISO"
+  | "LEMBRETE"
   | "APROVACAO";
 
 export interface Notificacao {
