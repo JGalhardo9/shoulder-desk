@@ -187,3 +187,145 @@ def test_alterar_e_apagar(client, engine):
     assert client.get(f"/api/webhooks/{wh['id']}", headers=ADMIN).status_code == 404
     with Session(engine) as db:
         assert db.query(WebhookEntrega).count() == 0
+
+
+# --- SSRF -------------------------------------------------------------------
+
+INTERNOS = ["127.0.0.1", "10.0.0.5", "192.168.1.10", "172.16.0.1", "169.254.169.254", "0.0.0.0", "::1",
+            "fd00::1", "fe80::1", "::ffff:127.0.0.1", "100.64.0.1"]
+
+
+@pytest.mark.parametrize("ip", INTERNOS)
+def test_cadastro_recusa_ip_interno(client, monkeypatch, ip):
+    monkeypatch.setattr(servico, "_resolver", lambda host, porta: [ip])
+    r = client.post("/api/webhooks", json={"nome": "x", "url": "http://alvo.exemplo.com/h", "eventos": ["chamado.criado"]},
+                    headers=ADMIN)
+    assert r.status_code == 422 and "interno" in r.text
+
+
+def test_cadastro_recusa_ip_literal_e_alterar_url(client, monkeypatch):
+    monkeypatch.undo()  # DNS de verdade para literais não precisa de rede
+    r = client.post("/api/webhooks", json={"nome": "x", "url": "http://169.254.169.254/latest/meta-data",
+                                           "eventos": ["chamado.criado"]}, headers=ADMIN)
+    assert r.status_code == 422
+
+
+def test_alterar_url_para_interna_e_recusado(client, monkeypatch):
+    wh = criar(client)
+    monkeypatch.setattr(servico, "_resolver", lambda host, porta: ["10.1.2.3"])
+    r = client.patch(f"/api/webhooks/{wh['id']}", json={"url": "https://outro.exemplo.com/h"}, headers=ADMIN)
+    assert r.status_code == 422
+
+
+def test_envio_recusa_dominio_que_passou_a_apontar_para_ip_interno(client, engine, monkeypatch):
+    wh = criar(client)  # cadastrado quando o DNS ainda era público
+    abrir(client)
+    monkeypatch.setattr(servico, "_resolver", lambda host, porta: ["127.0.0.1"])
+
+    def sem_rede(*a, **k):
+        raise AssertionError("não pode abrir conexão para IP interno")
+
+    monkeypatch.setattr(servico.socket, "create_connection", sem_rede)
+    with Session(engine) as db:
+        servico.entregar_pendentes(db)
+    e = entregas(client, wh)[0]
+    assert e["situacao"] == "PENDENTE" and e["http_status"] is None and "interno" in e["erro"]
+
+
+def test_envio_conecta_no_ip_conferido_e_nao_segue_redirect(client, engine, monkeypatch):
+    wh = criar(client, url="http://erp.exemplo.com/h")
+    abrir(client)
+    destinos = []
+
+    class SocketFalso:
+        def __init__(self):
+            self.dados = b""
+
+        def sendall(self, d):
+            self.dados += d
+
+        def makefile(self, *a, **k):
+            import io
+            return io.BytesIO(b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1/x\r\nContent-Length: 0\r\n\r\n")
+
+        def close(self):
+            pass
+
+    def conectar(endereco, timeout=None):
+        destinos.append(endereco)
+        return SocketFalso()
+
+    monkeypatch.setattr(servico.socket, "create_connection", conectar)
+    with Session(engine) as db:
+        servico.entregar_pendentes(db)
+    assert destinos == [("93.184.216.34", 80)]  # o IP conferido; o Location interno nunca é visitado
+    e = entregas(client, wh)[0]
+    assert e["http_status"] == 302 and e["situacao"] == "PENDENTE"
+
+
+# --- testar / reenviar só a própria entrega ---------------------------------
+
+def test_testar_nao_envia_a_fila_de_outros_webhooks(client, engine, envios):
+    a = criar(client, nome="A")
+    b = criar(client, nome="B")
+    abrir(client)  # uma entrega pendente para cada
+    r = client.post(f"/api/webhooks/{a['id']}/testar", headers=ADMIN)
+    assert r.status_code == 201 and r.json()["situacao"] == "ENVIADA"
+    assert [x[2]["X-ShoulderDesk-Event"] for x in envios.enviados] == ["webhook.teste"]
+    assert [e["situacao"] for e in entregas(client, b)] == ["PENDENTE"]
+    assert sorted(e["situacao"] for e in entregas(client, a)) == ["ENVIADA", "PENDENTE"]
+
+
+def test_reenviar_nao_envia_outras_entregas_pendentes(client, engine, envios):
+    wh = criar(client, eventos=("chamado.criado", "chamado.status", "chamado.resposta"))
+    c = abrir(client)
+    status_id = next(s["id"] for s in client.get("/api/status", headers=ADMIN).json() if s["nome"] == "Aguardando Cliente")
+    client.post(f"/api/chamados/{c['id']}/interacoes", json={"texto": "Pode enviar o print?", "status_id": status_id},
+                headers=OPERADOR)
+    todas = entregas(client, wh)
+    assert len(todas) >= 2
+    alvo = todas[-1]["id"]
+    r = client.post(f"/api/webhooks/entregas/{alvo}/reenviar", headers=ADMIN)
+    assert r.status_code == 200 and r.json()["situacao"] == "ENVIADA"
+    assert len(envios.enviados) == 1
+    assert sum(e["situacao"] == "PENDENTE" for e in entregas(client, wh)) == len(todas) - 1
+
+
+# --- segredo cifrado --------------------------------------------------------
+
+def test_segredo_fica_cifrado_no_banco_e_a_assinatura_usa_o_original(client, engine, envios):
+    from app.models import Webhook
+    wh = criar(client)
+    with Session(engine) as db:
+        guardado = db.get(Webhook, wh["id"]).segredo
+    assert guardado != wh["segredo"] and wh["segredo"] not in guardado
+    assert servico.decifrar(guardado) == wh["segredo"]
+    abrir(client)
+    with Session(engine) as db:
+        servico.entregar_pendentes(db)
+    _, corpo, cab = envios.enviados[0]
+    esperado = "sha256=" + hmac.new(wh["segredo"].encode(), f"{cab['X-ShoulderDesk-Timestamp']}.".encode() + corpo,
+                                    hashlib.sha256).hexdigest()
+    assert cab["X-ShoulderDesk-Signature"] == esperado
+
+
+def test_trocar_segredo_tambem_cifra(client, engine):
+    from app.models import Webhook
+    wh = criar(client)
+    novo = client.post(f"/api/webhooks/{wh['id']}/segredo", headers=ADMIN).json()["segredo"]
+    with Session(engine) as db:
+        guardado = db.get(Webhook, wh["id"]).segredo
+    assert servico.decifrar(guardado) == novo and novo not in guardado
+
+
+@pytest.mark.parametrize("chave", ["", "nao-e-uma-chave-fernet"])
+def test_sem_chave_valida_o_cadastro_falha_e_nada_e_gravado(client, engine, monkeypatch, chave):
+    from app.config import get_settings
+    from app.models import Webhook
+    monkeypatch.setenv("WEBHOOK_CHAVE_SEGREDO", chave)
+    get_settings.cache_clear()
+    r = client.post("/api/webhooks", json={"nome": "x", "url": "https://erp.exemplo.com/h", "eventos": ["chamado.criado"]},
+                    headers=ADMIN)
+    assert r.status_code == 503 and "WEBHOOK_CHAVE_SEGREDO" in r.json()["detail"]
+    with Session(engine) as db:
+        assert db.query(Webhook).count() == 0

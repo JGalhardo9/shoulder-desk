@@ -1,8 +1,9 @@
 """Tags: cadastro (admin), adicionar/remover no chamado, filtro da lista, só operadores veem."""
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import ChamadoLog, ChamadoTag
+from app.models import ChamadoLog, ChamadoTag, Tag
 
 ADMIN = {"X-Usuario-Id": "1"}
 OPERADOR = {"X-Usuario-Id": "2"}
@@ -118,3 +119,47 @@ def test_apagar_tag_tira_dos_chamados(client, engine):
     assert client.get(f"/api/chamados/{c}", headers=OPERADOR).json()["tags"] == []
     with Session(engine) as db:
         assert db.query(ChamadoTag).count() == 0
+
+
+def _corrida(monkeypatch, engine, antes_do_erro):
+    """Faz o 1º commit falhar com IntegrityError, como se outra requisição tivesse gravado antes."""
+    original = Session.commit
+    estado = {"n": 0}
+
+    def commit(self):
+        estado["n"] += 1
+        if estado["n"] == 1:
+            self.rollback()
+            antes_do_erro()
+            raise IntegrityError("INSERT", {}, Exception("UNIQUE constraint failed"))
+        return original(self)
+
+    monkeypatch.setattr(Session, "commit", commit)
+
+
+def test_criar_tag_em_corrida_devolve_409(client, engine, monkeypatch):
+    def outra_requisicao():
+        with Session(engine) as s:
+            s.add(Tag(nome="Corrida"))
+            s.commit()
+
+    _corrida(monkeypatch, engine, outra_requisicao)
+    r = client.post("/api/tags", json={"nome": "Corrida"}, headers=ADMIN)
+    assert r.status_code == 409 and "Corrida" in r.json()["detail"]
+
+
+def test_adicionar_tag_em_corrida_e_idempotente(client, engine, monkeypatch):
+    c, t = chamado(client), tag(client)
+
+    def outra_requisicao():
+        with Session(engine) as s:
+            s.add(ChamadoTag(chamado_id=c, tag_id=t["id"], criado_por_id=2))
+            s.add(ChamadoLog(chamado_id=c, usuario_id=2, acao="TAG_ADICIONADA"))
+            s.commit()
+
+    _corrida(monkeypatch, engine, outra_requisicao)
+    r = marcar(client, c, t)
+    assert r.status_code == 200 and [x["id"] for x in r.json()] == [t["id"]]
+    with Session(engine) as s:
+        acoes = [l.acao for l in s.query(ChamadoLog).filter_by(chamado_id=c)]
+        assert acoes.count("TAG_ADICIONADA") == 1

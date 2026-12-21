@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.comum import Texto, apagar, garantir_unico, obter_ou_404, salvar
@@ -69,7 +70,13 @@ def criar(dados: TagCriar, db: DB, _: AdminAtual):
     garantir_unico(db, Tag, Tag.nome, dados.nome)
     t = Tag(nome=dados.nome, cor=dados.cor)
     db.add(t)
-    return salvar(db, t)
+    try:
+        db.commit()
+    except IntegrityError as erro:  # outra requisição criou o mesmo nome entre a checagem e o commit
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Já existe uma tag chamada '{dados.nome}'.") from erro
+    db.refresh(t)
+    return t
 
 
 @tags.patch("/{id_}", response_model=TagOut, summary="Alterar / ativar / desativar (administrador)")
@@ -114,7 +121,14 @@ def adicionar(chamado_id: int, dados: TagAdicionar, db: DB, usuario: OperadorAtu
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"A tag “{tag.nome}” está desativada.")
         db.add(ChamadoTag(chamado_id=chamado.id, tag_id=tag.id, criado_por_id=usuario.id))
         registrar_log(db, chamado, usuario, "TAG_ADICIONADA", tag_id=tag.id, tag=tag.nome)
-        salvar(db)
+        try:
+            db.commit()
+        except IntegrityError as erro:
+            db.rollback()
+            # Corrida: outra requisição aplicou a mesma tag primeiro (a PK composta barrou). Já está
+            # aplicada, então segue idempotente; o log da vencedora é o único. Outro erro continua 409.
+            if db.get(ChamadoTag, (chamado.id, tag.id)) is None:
+                raise HTTPException(status.HTTP_409_CONFLICT, "Não foi possível adicionar a tag ao chamado.") from erro
         db.refresh(chamado)
     return chamado.tags
 

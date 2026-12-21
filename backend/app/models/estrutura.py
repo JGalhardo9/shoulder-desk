@@ -99,7 +99,7 @@ class Webhook(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     nome: Mapped[str] = mapped_column(Unicode(100))
     url: Mapped[str] = mapped_column(String(500))
-    segredo: Mapped[str] = mapped_column(String(100))  # chave da assinatura HMAC-SHA256
+    segredo: Mapped[str] = mapped_column(String(300))  # chave da assinatura HMAC-SHA256, cifrada (Fernet)
     eventos: Mapped[str] = mapped_column(String(500))  # separados por vírgula, ex.: "chamado.criado,chamado.status"
     ativo: Mapped[bool] = mapped_column(Boolean, default=True)
     criado_por_id: Mapped[int] = mapped_column(ForeignKey("desk.Usuario.id"))
