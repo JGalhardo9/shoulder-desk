@@ -4,11 +4,12 @@ Rodar:  uv run uvicorn app.main:app --reload --port 8010
 Docs:   http://localhost:8010/docs
 """
 
-import asyncio
 import logging
+import time
+import uuid
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -19,46 +20,19 @@ from app import seed, tempo_real  # noqa: F401  (liga os avisos em tempo real)
 from app.api import api_router
 from app.auditoria import AuditoriaFalhou
 from app.config import get_settings
+from app import jobs
 from app.db import SessionLocal, engine, get_db
 from app.models import Base
-from app.services import sla as sla_servico, tarefas as tarefas_servico, webhooks as webhooks_servico
+from app.logs import configurar_logging, id_requisicao, id_valido
 
-log = logging.getLogger("shoulderdesk")
+log = logging.getLogger("shoulderdesk.requisicao")
 
 settings = get_settings()
 
 
-async def _verificar_sla_periodicamente(intervalo: int = 60) -> None:
-    """A cada minuto: avisa/marca os SLAs e roda as tarefas agendadas cuja hora chegou."""
-    def rodar() -> None:
-        for verificar in (sla_servico.verificar_violacoes, tarefas_servico.executar_vencidas):
-            try:  # uma falha não impede a outra verificação
-                with SessionLocal() as db:
-                    verificar(db)
-            except Exception:
-                log.exception("Falha em %s", verificar.__name__)
-
-    while True:
-        await asyncio.to_thread(rodar)
-        await asyncio.sleep(intervalo)
-
-
-async def _entregar_webhooks_periodicamente(intervalo: int = 10) -> None:
-    """A cada 10 segundos envia os webhooks da fila (e tenta de novo os que falharam)."""
-    def rodar() -> None:
-        with SessionLocal() as db:
-            webhooks_servico.entregar_pendentes(db)
-
-    while True:
-        try:
-            await asyncio.to_thread(rodar)
-        except Exception:
-            log.exception("Falha ao entregar webhooks")
-        await asyncio.sleep(intervalo)
-
-
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    configurar_logging("api")
     # Modo sem banco: cria as tabelas no SQLite e carrega os cadastros iniciais.
     # No SQL Server as tabelas vêm dos scripts em /database — aqui não se cria nada.
     if settings.usa_sqlite:
@@ -68,14 +42,34 @@ async def lifespan(_: FastAPI):
                 # bancos criados antes das partes novas
                 if seed.garantir_sla(db) | seed.garantir_setores(db) | seed.garantir_icones_grupos(db):
                     db.commit()
-    tarefas = [asyncio.create_task(_verificar_sla_periodicamente()),
-               asyncio.create_task(_entregar_webhooks_periodicamente())]
+    tarefas = jobs.iniciar() if settings.jobs_na_api else []
     yield
-    for t in tarefas:
-        t.cancel()
+    await jobs.parar(tarefas)
 
 
 app = FastAPI(title="ShoulderDesk API", version="0.1.0", lifespan=lifespan)
+
+@app.middleware("http")
+async def _id_da_requisicao(request: Request, call_next):
+    """Dá um id a cada requisição (X-Request-ID na resposta e em todas as linhas de log dela).
+
+    Registra só método, caminho (sem query string), status e duração: nunca corpo nem cabeçalhos.
+    """
+    recebido = request.headers.get("x-request-id")
+    rid = recebido if id_valido(recebido) else uuid.uuid4().hex[:16]
+    token = id_requisicao.set(rid)
+    inicio = time.perf_counter()
+    status = 500
+    try:
+        resposta = await call_next(request)
+        status = resposta.status_code
+        resposta.headers["X-Request-ID"] = rid
+        return resposta
+    finally:
+        log.info("%s %s -> %s (%d ms)", request.method, request.url.path, status,
+                 (time.perf_counter() - inicio) * 1000)
+        id_requisicao.reset(token)
+
 
 app.add_middleware(
     CORSMiddleware,

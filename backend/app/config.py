@@ -66,6 +66,16 @@ class Settings(BaseSettings):
     # Gere com: uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     webhook_chave_segredo: str = ""
 
+    # Tarefas em segundo plano (SLA, tarefas agendadas, webhooks). true = a própria API roda (dev).
+    # Em produção use false e suba "uv run python -m app.worker" (veja CLAUDE.md).
+    jobs_na_api: bool = True
+
+    # Logs: console + arquivo rotativo nesta pasta (relativa a onde o processo roda; padrão backend/logs)
+    log_dir: str = "./logs"
+    log_nivel: str = "INFO"
+    log_max_bytes: int = 5_000_000
+    log_copias: int = 5
+
     @property
     def usa_okta(self) -> bool:
         return self.auth_modo == "okta"

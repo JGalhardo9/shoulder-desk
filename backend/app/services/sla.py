@@ -19,7 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.codigo_chamado import BRASILIA
@@ -185,6 +185,29 @@ def _abertos_com_prazo():
     )
 
 
+def _reservar(db: Session, chamado_id: int, **marcas) -> bool:
+    """Marca o chamado de forma atômica (UPDATE condicional). Só quem muda a linha (rowcount 1) avisa.
+
+    Com mais de um processo verificando ao mesmo tempo, o segundo encontra a marca já posta e não repete
+    a notificação nem o log. Cada reserva é confirmada na hora para soltar a linha.
+    """
+    campo = next(iter(marcas))  # a marca que decide quem ganhou (sla_avisado ou sla_violado)
+    r = db.execute(
+        update(Chamado)
+        .where(
+            Chamado.id == chamado_id,
+            getattr(Chamado, campo).is_(False),
+            Chamado.resolvido_em.is_(None),
+            Chamado.cancelado_em.is_(None),
+            Chamado.sla_pausado_em.is_(None),
+            Chamado.sla_violado.is_(False),
+        )
+        .values(**marcas)
+        .execution_options(synchronize_session=False)
+    )
+    return r.rowcount == 1
+
+
 def verificar_violacoes(db: Session, agora: datetime | None = None) -> int:
     """Avisa os que estão perto de vencer e marca os que venceram. Retorna quantos marcou como vencidos."""
     from app.services import notificacoes
@@ -199,18 +222,21 @@ def verificar_violacoes(db: Session, agora: datetime | None = None) -> int:
         )
     ).all()
     for c in perto:
-        c.sla_avisado = True
+        if not _reservar(db, c.id, sla_avisado=True):
+            continue
         notificacoes.sla_perto_de_vencer(db, c, max(1, -(-int((c.sla_expira_em - agora).total_seconds()) // 60)))
+        db.commit()
 
     vencidos = db.scalars(_abertos_com_prazo().where(Chamado.sla_expira_em < agora)).all()
+    marcados = 0
     for c in vencidos:
-        c.sla_violado = True
-        c.sla_avisado = True
+        if not _reservar(db, c.id, sla_violado=True, sla_avisado=True):
+            continue
         registrar_log(db, c, None, "SLA_VIOLADO", prazo=c.sla_expira_em)
         notificacoes.sla_vencido(db, c)
-    if perto or vencidos:
         db.commit()
-    return len(vencidos)
+        marcados += 1
+    return marcados
 
 
 # ---------------------------------------------------------------------------
