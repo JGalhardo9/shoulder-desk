@@ -52,6 +52,9 @@ test.describe("Operador atende o chamado", () => {
     await expect(page.getByText("Para finalizar, informe a causa:")).toBeVisible();
     await page.getByRole("button", { name: "Finalizar" }).click();
 
+    // a validação do sistema aparece (não o balão nativo do navegador)
+    await expect(page.getByText("Escolha a causa para finalizar o chamado.")).toBeVisible();
+
     // nada é enviado: a conversa continua vazia, o editor mantém o texto e o status não mudou
     await expect(page.getByRole("combobox", { name: "Causa" })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Mensagem" })).toHaveValue("Tentando finalizar sem causa");
