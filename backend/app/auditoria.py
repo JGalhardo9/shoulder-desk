@@ -12,6 +12,9 @@ expediente, feriados) e acessos (usuários, equipes, tokens de API, webhooks, ta
 Chamados e seus movimentos têm o histórico próprio. Só aparecem os campos que mudaram.
 Segredos (segredo do webhook, hash do token) nunca vão para o registro, só "(alterado)".
 
+Se não der para gravar o registro, a operação inteira falha e é desfeita (``AuditoriaFalhou``):
+nenhuma alteração auditável fica salva sem registro.
+
 Limite: alterações em lote por SQL direto (sem passar pelo ORM) não são vistas.
 """
 
@@ -67,6 +70,10 @@ log = logging.getLogger("shoulderdesk.auditoria")
 SEGREDOS = {"segredo", "token_hash"}
 _CHAVE = "auditoria"
 SEM_AUDITORIA = "sem_auditoria"  # sessao.info[SEM_AUDITORIA] = True liga o silêncio (carga inicial)
+
+
+class AuditoriaFalhou(RuntimeError):
+    """Não foi possível registrar a auditoria; a alteração não pode ser salva."""
 
 
 @dataclass(frozen=True)
@@ -189,8 +196,9 @@ def _registrar(sessao: Session, _contexto) -> None:
                 rotulo=_rotulo(obj), acao=acao,
                 antes=json.dumps(antes, ensure_ascii=False, default=str) if antes else None,
                 depois=json.dumps(depois, ensure_ascii=False, default=str) if depois else None))
-    except Exception:  # auditar nunca pode derrubar quem gravou
+    except Exception as erro:  # sem registro não há alteração: a exceção desfaz a transação
         log.exception("Falha ao registrar a auditoria")
+        raise AuditoriaFalhou("Falha ao registrar a auditoria") from erro
 
 
 def definir_autor(sessao: Session, usuario_id: int, via_token: bool) -> None:

@@ -177,7 +177,7 @@ def detalhe_status(id_: int, db: Session = Depends(get_db)):
 @status_router.post("", response_model=StatusOut, status_code=status.HTTP_201_CREATED, summary="Criar")
 def criar_status(dados: StatusCriar, db: Session = Depends(get_db)):
     garantir_unico(db, Status, Status.nome, dados.nome)
-    obj = Status(**dados.model_dump())
+    obj = Status(**dados.model_dump(), ativo=True)  # ativo é decidido aqui: a validação do inicial precisa dele
     _validar_inicial(obj)
     db.add(obj)
     db.flush()
