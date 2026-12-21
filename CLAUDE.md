@@ -12,8 +12,7 @@ notificações e tempo real. Referências: `README.md` (como rodar), `PLANO.md` 
   **Não há ferramenta de migrations** (nada de Alembic/Prisma): o schema é o script `database/001_schema.sql`.
 - **Frontend:** React 19 + TypeScript + Vite, Tailwind 4, Motion, GSAP, Lenis, React Router, TanStack Query, `oidc-client-ts`.
 - **Login:** Okta OIDC + PKCE (`AUTH_MODO=okta`). Sem isso, modo dev com usuários de teste pelo cabeçalho `X-Usuario-Id`.
-- **E2E:** decidido **Playwright**, com os testes em `e2e/` na raiz (dono: **qa**). Ainda não está instalado:
-  a configuração (`package.json`/`playwright.config.ts` em `e2e/`) será feita quando o primeiro teste e2e for escrito.
+- **E2E:** **Playwright** (só Chromium), testes em `e2e/` na raiz (dono: **qa**); veja "Como rodar e testar".
 - **Não existem no projeto:** Prisma, Docker/docker compose, lint configurado, testes unitários de frontend.
 
 ## Como rodar e testar
@@ -32,6 +31,21 @@ npm run dev
 npx tsc --noEmit         # checagem de tipos (conferido: passa); é o "teste" do frontend
 npm run build            # tsc + vite build (gera dist/, ignorado no git)
 ```
+
+```powershell
+# E2E (Playwright, Chromium, 1 worker). A suíte sobe a própria instância: API na 8011 com SQLite
+# temporário (nasce com o seed a cada rodada) e Vite na 5181 (proxy /api -> 8011). Não usa 8010/5180
+# nem backend/shoulderdesk_dev.db, então pode rodar com o ambiente de dev aberto.
+cd e2e
+npm install
+npx playwright install chromium
+npx playwright test                      # suíte inteira (~1,5 min)
+npx playwright test testes/05-tags.spec.ts   # um arquivo
+npx playwright show-report               # relatório HTML (e trace só dos testes que falharam)
+```
+
+O login nos testes é o modo dev (usuários do seed: Admin, Operador, Loja Teste 01), sem Okta.
+`vite.config.ts` aceita `VITE_PORTA` e `VITE_API_ALVO` (padrão 5180 e 8010) só para isso.
 
 Para recomeçar o banco de dev, apague `backend/shoulderdesk_dev.db` (a API recria e carrega o seed ao subir).
 
@@ -57,7 +71,7 @@ Cada agente edita **só** as pastas que são dele. Precisa mexer fora? Peça ao 
 Observações:
 - Os testes em `backend/tests/test_api_*.py` já são de integração da API (TestClient + SQLite em memória);
   o **qa** cria os novos dele em `backend/tests/integracao/` usando as fixtures de `backend/tests/conftest.py`.
-- E2E: ferramenta decidida é o **Playwright** (`npx playwright test`); o **qa** instala e configura em `e2e/` junto com o primeiro teste.
+- E2E: **Playwright** em `e2e/` (`testes/*.spec.ts`, helpers em `testes/apoio.ts`); o **qa** mantém.
 - Não versionados / não editar à mão: `backend/*.db`, `backend/uploads/`, `frontend/dist/`, `node_modules/`, `__pycache__/`.
 
 ## Convenções do código
