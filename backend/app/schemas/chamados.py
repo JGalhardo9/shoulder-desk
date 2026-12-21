@@ -93,6 +93,20 @@ class Aba(enum.StrEnum):
     TODOS = "todos"
 
 
+class FiltrosLista(BaseModel):
+    """Os filtros de GET /chamados (sem paginação). É o que uma visão salva guarda."""
+
+    model_config = ConfigDict(extra="forbid")
+    aba: Aba | None = None
+    status_id: int | None = Field(None, gt=0)
+    grupo_id: int | None = Field(None, gt=0)
+    operador_id: int | None = Field(None, gt=0)
+    solicitante_id: int | None = Field(None, gt=0)
+    prioridade_id: int | None = Field(None, gt=0)
+    tag_id: list[Annotated[int, Field(gt=0)]] | None = Field(None, max_length=20)
+    busca: str | None = Field(None, max_length=200)
+
+
 class SlaResumo(BaseModel):
     nome: str
     minutos: int  # prazo total, em minutos úteis
