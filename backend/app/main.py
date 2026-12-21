@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app import seed, tempo_real  # noqa: F401  (liga os avisos em tempo real)
 from app.api import api_router
+from app.auditoria import AuditoriaFalhou
 from app.config import get_settings
 from app.db import SessionLocal, engine, get_db
 from app.models import Base
@@ -86,6 +87,12 @@ app.add_middleware(
 
 
 app.include_router(api_router)
+
+
+@app.exception_handler(AuditoriaFalhou)
+def _auditoria_falhou(_request, _erro):
+    return JSONResponse(status_code=500, content={
+        "detail": "Não foi possível registrar a auditoria; a alteração não foi salva. Tente novamente."})
 
 
 @app.get("/health", tags=["health"])

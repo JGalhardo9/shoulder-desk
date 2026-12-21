@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, String, Unicode
+from sqlalchemy import ForeignKey, Index, String, Unicode
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, DataHora, IdLongo, TextoLongo, agora_utc
@@ -22,3 +22,8 @@ class AuditoriaLog(Base):
     acao: Mapped[str] = mapped_column(String(10))  # CRIAR | ALTERAR | APAGAR
     antes: Mapped[str | None] = mapped_column(TextoLongo)  # JSON, só os campos que mudaram
     depois: Mapped[str | None] = mapped_column(TextoLongo)
+
+
+# filtros da consulta (por área e por quem alterou), sempre do mais recente para o mais antigo
+Index("IX_AuditoriaLog_Area", AuditoriaLog.area, AuditoriaLog.id.desc())
+Index("IX_AuditoriaLog_Usuario", AuditoriaLog.usuario_id, AuditoriaLog.id.desc())

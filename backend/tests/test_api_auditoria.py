@@ -212,3 +212,30 @@ def test_url_do_webhook_nao_grava_credencial(client, engine):
     assert registros[1]["depois"]["url"] == "https://***@erp.exemplo.com/hook"  # criar
     assert registros[0]["antes"]["url"] == "https://***@erp.exemplo.com/hook"
     assert registros[0]["depois"]["url"] == "https://***@erp.exemplo.com/h2"
+
+
+def test_criar_status_ja_inicial_troca_o_inicial_e_audita(client):
+    antigo = next(s for s in client.get("/api/status", headers=ADMIN).json() if s["inicial"])
+    r = client.post("/api/status", json={"nome": "Nasce inicial", "situacao": "A", "inicial": True}, headers=ADMIN)
+    assert r.status_code == 201 and r.json()["inicial"] is True and r.json()["ativo"] is True
+    atuais = [s for s in client.get("/api/status", headers=ADMIN).json() if s["inicial"]]
+    assert [s["id"] for s in atuais] == [r.json()["id"]]
+    rec = [i for i in itens(client, entidade="Status", registro_id=str(antigo["id"])) if i["acao"] == "ALTERAR"]
+    assert rec and rec[0]["antes"] == {"inicial": True} and rec[0]["depois"] == {"inicial": False}
+
+
+def test_criar_status_inicial_fechado_continua_422(client):
+    r = client.post("/api/status", json={"nome": "Inicial fechado", "situacao": "F", "inicial": True}, headers=ADMIN)
+    assert r.status_code == 422
+
+
+def test_falha_na_auditoria_desfaz_a_alteracao(client, monkeypatch):
+    def quebra(*_a, **_k):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("app.auditoria._linhas", quebra)
+    r = client.post("/api/status", json={"nome": "Sem registro", "situacao": "A"}, headers=ADMIN)
+    assert r.status_code == 500 and "auditoria" in r.json()["detail"].lower()
+    monkeypatch.undo()
+    nomes = [s["nome"] for s in client.get("/api/status", headers=ADMIN).json()]
+    assert "Sem registro" not in nomes
