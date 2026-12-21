@@ -418,6 +418,66 @@ def test_anexo_enviar_e_baixar(client):
     assert item["total_anexos"] == 1
 
 
+def _enviar_nome(client, chamado_id, nome, tipo="image/png"):
+    return client.post(f"/api/chamados/{chamado_id}/anexos", headers=LOJA,
+                       files={"arquivo": (nome, b"x", tipo)})
+
+
+def test_anexo_download_com_cabecalhos_seguros(client):
+    c = abrir(client)
+    a = _enviar_nome(client, c["id"], "relatório.pdf", "text/html").json()
+    r = client.get(f"/api/anexos/{a['id']}", headers=LOJA)
+    assert r.headers["content-type"] == "application/pdf"  # não vem do cliente
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["content-disposition"].startswith("attachment;")
+    assert "filename*=UTF-8''relat%C3%B3rio.pdf" in r.headers["content-disposition"]
+
+
+def test_anexo_xml_de_nfe_aceito_como_attachment(client):
+    c = abrir(client)
+    a = _enviar_nome(client, c["id"], "nfe.XML", "text/html")
+    assert a.status_code == 201, a.text
+    r = client.get(f"/api/anexos/{a.json()['id']}", headers=LOJA)
+    assert r.headers["content-type"] == "application/xml"
+    assert r.headers["content-disposition"].startswith("attachment;")
+    assert r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_anexo_extensao_desconhecida_vira_octet_stream(client):
+    c = abrir(client)
+    a = _enviar_nome(client, c["id"], "dados.xyz", "text/html").json()
+    r = client.get(f"/api/anexos/{a['id']}", headers=LOJA)
+    assert r.headers["content-type"] == "application/octet-stream"
+
+
+def test_anexo_nome_sem_aspas_nem_quebra_de_linha_no_cabecalho():
+    from app.services.anexos_seguranca import cabecalhos_download
+    h = cabecalhos_download('a"b\r\nX-Evil: 1.pdf')["Content-Disposition"]
+    assert "\r" not in h and "\n" not in h and h.count('"') == 2
+
+
+@pytest.mark.parametrize("nome", ["a.html", "A.HTM", "b.svg", "c.xhtml", "d.js", "e.exe", "f.bat", "g.cmd",
+                                  "h.ps1", "i.vbs", "j.msi", "k.scr", "l.jar", "m.hta", "n.Exe",
+                                  "relatorio.pdf.exe", "foto.png.HTML", "x.exe.pdf", "x.exe."])
+def test_anexo_extensao_perigosa_recusada(client, nome):
+    c = abrir(client)
+    r = _enviar_nome(client, c["id"], nome)
+    assert r.status_code == 422 and "não são permitidos" in r.json()["detail"]
+    assert detalhe(client, c["id"])["anexos"] == []
+
+
+def test_anexo_nome_com_path_traversal_fica_so_no_nome(client, tmp_path):
+    c = abrir(client)
+    for nome in ("../../evil.txt", "..\\..\\evil2.txt"):
+        r = _enviar_nome(client, c["id"], nome)
+        assert r.status_code == 201, r.text
+        assert "/" not in r.json()["nome_arquivo"] and "\\" not in r.json()["nome_arquivo"]
+    arquivos = [p for p in tmp_path.rglob("*") if p.is_file()]
+    assert len(arquivos) == 2
+    assert all((tmp_path / "uploads" / str(c["id"])) == p.parent for p in arquivos)
+    assert not (tmp_path / "evil.txt").exists()
+
+
 def test_anexo_maior_que_20mb(client):
     c = abrir(client)
     r = _enviar(client, c["id"], b"0" * (20 * 1024 * 1024 + 1))
