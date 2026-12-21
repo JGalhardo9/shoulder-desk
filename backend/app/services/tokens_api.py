@@ -1,7 +1,8 @@
 """Tokens de API pessoais.
 
 - O token (``sdk_...``) aparece uma vez, ao criar; o banco guarda só o SHA-256.
-- Age como o dono (mesmo perfil, mesmas regras) e só entra nas áreas dos escopos dele.
+- Só administrador cria e usa: o token só vale enquanto o dono for admin (perfil conferido a cada uso).
+- Age como o dono (mesmas regras) e só entra nas áreas dos escopos dele.
 - Nunca dá mais que o criador: cada escopo exige um perfil mínimo, conferido ao criar.
 - Escopos são ``<área>:ler`` e ``<área>:escrever`` (escrever inclui ler).
 - Fora de alcance de qualquer token: usuários, tokens, webhooks, tarefas agendadas, login e
@@ -107,7 +108,7 @@ def usuario_do_token(db: Session, token: str, metodo: str, caminho: str, agora: 
     if t is None or t.revogado_em is not None or (t.expira_em is not None and t.expira_em <= agora):
         raise _recusar(status.HTTP_401_UNAUTHORIZED, "Token de API inválido, expirado ou revogado.")
     usuario = db.get(Usuario, t.usuario_id)
-    if usuario is None or not usuario.ativo:
+    if usuario is None or not usuario.ativo or usuario.perfil != Perfil.ADMINISTRADOR:
         raise _recusar(status.HTTP_401_UNAUTHORIZED, "Token de API inválido, expirado ou revogado.")
     exigido = escopo_exigido(metodo, caminho)
     if exigido is None:

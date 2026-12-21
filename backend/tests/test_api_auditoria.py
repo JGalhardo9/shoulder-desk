@@ -98,22 +98,22 @@ def test_segredos_nunca_aparecem(client):
                     headers=ADMIN)
     wh = r.json()
     novo = client.post(f"/api/webhooks/{wh['id']}/segredo", headers=ADMIN).json()
-    t = client.post("/api/tokens", json={"nome": "t", "escopos": ["chamados:ler"]}, headers=OPERADOR).json()
+    t = client.post("/api/tokens", json={"nome": "t", "escopos": ["chamados:ler"]}, headers=ADMIN).json()
     bruto = client.get("/api/auditoria", params={"tamanho": 200}, headers=ADMIN).text
     for segredo in (wh["segredo"], novo["segredo"], t["token"]):
         assert segredo not in bruto
     troca = itens(client, entidade="Webhook")[0]
     assert troca["depois"] == {"segredo": "(alterado)"}
     criar_token = itens(client, entidade="ApiToken")[0]
-    assert criar_token["depois"]["token_hash"] == "(alterado)" and criar_token["usuario"]["id"] == 2
+    assert criar_token["depois"]["token_hash"] == "(alterado)" and criar_token["usuario"]["id"] == 1
 
 
 def test_uso_do_token_nao_gera_ruido_mas_revogar_sim(client):
-    t = client.post("/api/tokens", json={"nome": "t", "escopos": ["chamados:ler"]}, headers=OPERADOR).json()
+    t = client.post("/api/tokens", json={"nome": "t", "escopos": ["chamados:ler"]}, headers=ADMIN).json()
     antes = log(client, entidade="ApiToken")["total"]
     client.get("/api/chamados", headers={"Authorization": f"Bearer {t['token']}"})  # grava ultimo_uso_em
     assert log(client, entidade="ApiToken")["total"] == antes
-    client.delete(f"/api/tokens/{t['id']}", headers=OPERADOR)
+    client.delete(f"/api/tokens/{t['id']}", headers=ADMIN)
     revogado = itens(client, entidade="ApiToken")[0]
     assert revogado["acao"] == "ALTERAR" and list(revogado["depois"]) == ["revogado_em"]
 
