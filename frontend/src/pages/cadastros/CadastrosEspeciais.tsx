@@ -25,7 +25,7 @@ import {
   IconeSetor,
   ICONES_SETOR,
 } from "@/pages/chamados/iconesSetor";
-import { SeloPrioridade, SeloStatus } from "@/pages/chamados/visual";
+import { SeloPrioridade, SeloStatus, SeloTag } from "@/pages/chamados/visual";
 import { Selo } from "@/ui/Controles";
 import { Selecao } from "@/ui/Selecao";
 
@@ -36,6 +36,36 @@ import {
   useOpcoes,
   type Valores,
 } from "./TelaCadastro";
+
+/* ===================== Tags ===================== */
+
+interface TagItem {
+  id: number;
+  nome: string;
+  cor: string | null;
+  ativo: boolean;
+}
+
+export function Tags() {
+  return (
+    <TelaCadastro<TagItem>
+      recurso="tags"
+      titulo="Tags"
+      singular="tag"
+      descricao="Etiquetas internas dos chamados: só a equipe vê. Operadores aplicam no chamado e filtram a lista; só administradores cadastram."
+      colunas={[{ titulo: "Tag", render: (t) => <SeloTag tag={t} className="text-xs" /> }]}
+      campos={[
+        { chave: "nome", rotulo: "Nome", tipo: "texto", max: 50, obrigatorio: true },
+        { chave: "cor", rotulo: "Cor", tipo: "cor" },
+      ]}
+      nome={(t) => t.nome}
+      textoBusca={(t) => t.nome}
+      paraFormulario={(t) => ({ nome: t?.nome ?? "", cor: t?.cor ?? "" })}
+      paraApi={(v) => ({ nome: v.nome, cor: textoOuNulo(v.cor) })}
+      avisoApagar="A tag sai de todos os chamados em que estiver. Para só tirar das listas, desative."
+    />
+  );
+}
 
 /* ===================== Sub-categorias ===================== */
 

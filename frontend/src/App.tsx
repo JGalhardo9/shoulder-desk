@@ -16,8 +16,12 @@ import {
   SubCategorias,
   Setores,
   Grupos,
+  Tags,
   Unidades,
 } from "@/pages/cadastros/CadastrosEspeciais";
+import { Auditoria } from "@/pages/admin/Auditoria";
+import { TarefasAgendadas } from "@/pages/admin/TarefasAgendadas";
+import { Webhooks } from "@/pages/admin/Webhooks";
 import { ListaChamados } from "@/pages/chamados/ListaChamados";
 import { TelaChamado } from "@/pages/chamados/TelaChamado";
 import { Acessos } from "@/pages/Acessos";
@@ -25,6 +29,7 @@ import { Agenda } from "@/pages/Agenda";
 import { Aprovacoes } from "@/pages/Aprovacoes";
 import { Dashboard } from "@/pages/Dashboard";
 import { Inicio } from "@/pages/Inicio";
+import { TokensApi } from "@/pages/TokensApi";
 import { NaoEncontrado, SemPermissao } from "@/pages/EmConstrucao";
 
 /** Telas só de operador: o solicitante vê um aviso. (A API também bloqueia.) */
@@ -32,6 +37,18 @@ function SoOperador({ children }: { children: ReactNode }) {
   const { ehOperador } = useUsuario();
   return ehOperador ? children : <SemPermissao />;
 }
+
+/** Telas só de administrador (a API também bloqueia). */
+function SoAdmin({ children }: { children: ReactNode }) {
+  const { usuario } = useUsuario();
+  return usuario?.perfil === "A" ? children : <SemPermissao para="administradores" />;
+}
+
+const TELAS_ADMIN = {
+  "tarefas-agendadas": TarefasAgendadas,
+  webhooks: Webhooks,
+  auditoria: Auditoria,
+};
 
 const CADASTROS_ESPECIAIS = {
   setores: Setores,
@@ -42,6 +59,7 @@ const CADASTROS_ESPECIAIS = {
   "campos-extras": CamposExtras,
   "auto-categorias": AutoCategorias,
   sla: ConfigSla,
+  tags: Tags,
 };
 
 export function App() {
@@ -97,6 +115,20 @@ export function App() {
           </Route>
           <Route path="chamados/:id" element={<TelaChamado />} />
           <Route path="aprovacoes" element={<Aprovacoes />} />
+          <Route path="tokens" element={<TokensApi />} />
+
+          {/* Administração */}
+          {Object.entries(TELAS_ADMIN).map(([r, Tela]) => (
+            <Route
+              key={r}
+              path={`admin/${r}`}
+              element={
+                <SoAdmin>
+                  <Tela />
+                </SoAdmin>
+              }
+            />
+          ))}
           <Route
             path="agenda"
             element={

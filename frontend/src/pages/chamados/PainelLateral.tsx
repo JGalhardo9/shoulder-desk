@@ -20,6 +20,7 @@ import {
 } from "@/pages/chamados/Aprovacao";
 import { useAtualizarChamado } from "@/pages/chamados/comum";
 import { DetalheSla } from "@/pages/chamados/sla";
+import { TagsChamado } from "@/pages/chamados/TagsChamado";
 import { SeloPrioridade } from "@/pages/chamados/visual";
 import { useAvisos } from "@/ui/Avisos";
 import { Botao, BotaoIcone } from "@/ui/Botao";
@@ -343,6 +344,12 @@ export function PainelLateral({ chamado }: { chamado: ChamadoDetalhe }) {
           <Linha rotulo="Causa">{chamado.causa?.nome}</Linha>
         </dl>
       </Secao>
+
+      {ehOperador && (
+        <Secao titulo="Tags">
+          <TagsChamado chamado={chamado} />
+        </Secao>
+      )}
 
       {chamado.sla_resumo && (
         <Secao

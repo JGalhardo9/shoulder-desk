@@ -42,7 +42,9 @@ export class ErroApi extends Error {
   }
 }
 
-type Parametros = Record<string, string | number | boolean | null | undefined>;
+type Valor = string | number | boolean | null | undefined;
+/** Lista = parâmetro repetido (ex.: tag_id=1&tag_id=2). */
+type Parametros = Record<string, Valor | (string | number)[]>;
 
 interface Opcoes {
   metodo?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -59,7 +61,9 @@ function mensagemDeErro(status: number, corpo: unknown): string {
     return detail
       .map((e: { loc?: unknown[]; msg?: string }) => {
         const campo = e.loc?.filter((p) => p !== "body").join(".");
-        return campo ? `${campo}: ${e.msg}` : e.msg;
+        // validação própria do backend vem como "Value error, <frase>": mostra só a frase
+        const msg = e.msg?.replace(/^Value error, /, "");
+        return campo ? `${campo}: ${msg}` : msg;
       })
       .join("; ");
   }
@@ -69,7 +73,8 @@ function mensagemDeErro(status: number, corpo: unknown): string {
 export async function api<T>(caminho: string, opcoes: Opcoes = {}): Promise<T> {
   const url = new URL(`/api${caminho}`, window.location.origin);
   for (const [chave, valor] of Object.entries(opcoes.params ?? {})) {
-    if (valor !== undefined && valor !== null && valor !== "") url.searchParams.set(chave, String(valor));
+    if (Array.isArray(valor)) for (const v of valor) url.searchParams.append(chave, String(v));
+    else if (valor !== undefined && valor !== null && valor !== "") url.searchParams.set(chave, String(valor));
   }
 
   const headers: Record<string, string> = identificacao();

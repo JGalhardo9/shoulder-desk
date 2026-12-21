@@ -1,7 +1,9 @@
 /** Peças visuais dos chamados: selos de status e prioridade, código. */
 import { IconCircleCheck, IconCircleX, IconPlayerPause, IconPlayerPlay } from "@tabler/icons-react";
 
-import { NOME_SITUACAO, type PrioridadeRef, type Situacao, type StatusRef } from "@/api/tipos";
+import type { ReactNode } from "react";
+
+import { NOME_SITUACAO, type PrioridadeRef, type Situacao, type StatusRef, type TagRef } from "@/api/tipos";
 import { cn } from "@/ui/cn";
 
 /* Estado do chamado: cor + ícone + texto (nunca só a cor). */
@@ -51,4 +53,21 @@ export function SeloPrioridade({ prioridade, compacto }: { prioridade: Prioridad
 
 export function Codigo({ codigo, className }: { codigo: string; className?: string }) {
   return <span className={cn("font-mono text-[12.5px] tracking-tight text-suave", className)}>#{codigo}</span>;
+}
+
+/** Tag do chamado: pontinho na cor cadastrada + nome (a cor nunca vem sozinha). */
+export function SeloTag({ tag, className, children }: { tag: TagRef; className?: string; children?: ReactNode }) {
+  return (
+    <span
+      title={`Tag ${tag.nome}`}
+      className={cn(
+        "inline-flex max-w-full items-center gap-1.5 rounded-md bg-superficie-2 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ring-1 ring-borda ring-inset",
+        className,
+      )}
+    >
+      <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: tag.cor ?? "var(--borda-forte)" }} />
+      <span className="truncate">{tag.nome}</span>
+      {children}
+    </span>
+  );
 }

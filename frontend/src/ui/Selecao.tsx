@@ -20,7 +20,25 @@ function Rotulo({ id, texto, obrigatorio }: { id: string; texto?: string; obriga
 export interface Opcao {
   valor: string | number;
   rotulo: string;
+  /** opções seguidas com o mesmo grupo ficam juntas sob um título (<optgroup>) */
+  grupo?: string;
 }
+
+function agrupar(opcoes: Opcao[]): { grupo?: string; itens: Opcao[] }[] {
+  const blocos: { grupo?: string; itens: Opcao[] }[] = [];
+  for (const o of opcoes) {
+    const ultimo = blocos.at(-1);
+    if (ultimo && ultimo.grupo === o.grupo) ultimo.itens.push(o);
+    else blocos.push({ grupo: o.grupo, itens: [o] });
+  }
+  return blocos;
+}
+
+const opcao = (o: Opcao) => (
+  <option key={o.valor} value={o.valor}>
+    {o.rotulo}
+  </option>
+);
 
 /**
  * Lista de escolha. Usa o <select> nativo de propósito: funciona com teclado,
@@ -50,11 +68,15 @@ export function Selecao({
           {...resto}
         >
           {vazio !== undefined && <option value="">{vazio}</option>}
-          {opcoes.map((o) => (
-            <option key={o.valor} value={o.valor}>
-              {o.rotulo}
-            </option>
-          ))}
+          {agrupar(opcoes).map((b, i) =>
+            b.grupo ? (
+              <optgroup key={`${b.grupo}-${i}`} label={b.grupo}>
+                {b.itens.map(opcao)}
+              </optgroup>
+            ) : (
+              b.itens.map(opcao)
+            ),
+          )}
         </select>
         <IconChevronDown size={compacto ? 13 : 15} className={cn("pointer-events-none absolute top-1/2 -translate-y-1/2 text-suave", compacto ? "right-2.5" : "right-3")} />
       </div>

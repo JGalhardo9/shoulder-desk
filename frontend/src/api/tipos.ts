@@ -82,6 +82,8 @@ export interface ChamadoItem {
   sla_resumo: SlaResumo | null;
   total_interacoes: number;
   total_anexos: number;
+  /** só vem para operadores (vazio para o solicitante) */
+  tags: TagRef[];
 }
 
 export interface PaginaChamados {
@@ -367,4 +369,142 @@ export interface MinhasAprovacoes {
 export interface AgendaItem extends ChamadoItem {
   agendamento_inicio: string;
   agendamento_fim: string | null;
+}
+
+/* ---------- Tags ---------- */
+
+export interface TagRef extends Ref {
+  cor: string | null;
+}
+
+export interface Tag extends TagRef {
+  ativo: boolean;
+}
+
+/* ---------- Visões salvas ---------- */
+
+/** Os filtros de GET /chamados (sem paginação): o que uma visão guarda. */
+export interface FiltrosLista {
+  aba?: Aba | null;
+  status_id?: number | null;
+  grupo_id?: number | null;
+  operador_id?: number | null;
+  solicitante_id?: number | null;
+  prioridade_id?: number | null;
+  tag_id?: number[] | null;
+  busca?: string | null;
+}
+
+export interface VisaoSalva {
+  id: number;
+  nome: string;
+  compartilhada: boolean;
+  filtros: FiltrosLista;
+  criado_em: string;
+}
+
+/* ---------- Tokens de API ---------- */
+
+export interface TokenApi {
+  id: number;
+  nome: string;
+  prefixo: string;
+  escopos: string[];
+  expira_em: string | null;
+  ultimo_uso_em: string | null;
+  revogado_em: string | null;
+  criado_em: string;
+}
+
+export interface TokenCriado extends TokenApi {
+  /** aparece só na criação */
+  token: string;
+}
+
+/* ---------- Webhooks ---------- */
+
+export interface Webhook {
+  id: number;
+  nome: string;
+  url: string;
+  eventos: string[];
+  ativo: boolean;
+  criado_em: string;
+}
+
+export interface WebhookCriado extends Webhook {
+  /** aparece só ao criar e ao trocar o segredo */
+  segredo: string;
+}
+
+export type SituacaoEntrega = "PENDENTE" | "ENVIADA" | "FALHA";
+
+export interface EntregaWebhook {
+  id: number;
+  webhook_id: number;
+  evento: string;
+  situacao: SituacaoEntrega;
+  tentativas: number;
+  proxima_tentativa_em: string | null;
+  http_status: number | null;
+  erro: string | null;
+  criado_em: string;
+  enviada_em: string | null;
+}
+
+/* ---------- Tarefas agendadas ---------- */
+
+export type AcaoTarefa = "FECHAR" | "LEMBRETE";
+
+export interface TarefaAgendada {
+  id: number;
+  nome: string;
+  ativo: boolean;
+  acao: AcaoTarefa;
+  status: Ref;
+  grupo: Ref | null;
+  dias_parado: number;
+  status_destino: Ref | null;
+  causa: Ref | null;
+  mensagem: string | null;
+  limite_por_execucao: number;
+  intervalo_minutos: number;
+  proxima_execucao_em: string | null;
+  ultima_execucao_em: string | null;
+  ultima_quantidade: number | null;
+  ultimo_erro: string | null;
+  criado_em: string;
+}
+
+export interface ExecucaoTarefa {
+  analisados: number;
+  tratados: number;
+  erros: number;
+}
+
+/* ---------- Auditoria ---------- */
+
+export type AreaAuditoria = "CADASTROS" | "SLA" | "ACESSOS";
+export type AcaoAuditoria = "CRIAR" | "ALTERAR" | "APAGAR";
+
+export interface ItemAuditoria {
+  id: number;
+  criado_em: string;
+  /** null = sistema */
+  usuario: Ref | null;
+  origem: "USUARIO" | "TOKEN" | "SISTEMA";
+  area: AreaAuditoria;
+  entidade: string;
+  registro_id: string;
+  rotulo: string | null;
+  acao: AcaoAuditoria;
+  antes: Record<string, unknown> | null;
+  depois: Record<string, unknown> | null;
+}
+
+export interface PaginaAuditoria {
+  itens: ItemAuditoria[];
+  total: number;
+  pagina: number;
+  tamanho: number;
 }

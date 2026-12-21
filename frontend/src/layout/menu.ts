@@ -1,13 +1,18 @@
 import {
+  IconAlarm,
   IconCalendarEvent,
   IconChecklist,
+  IconHistory,
   IconHome,
   IconFolders,
+  IconKey,
   IconLayoutDashboard,
   IconList,
   IconMessage2,
+  IconSettings,
   IconShieldLock,
   IconTicket,
+  IconWebhook,
   type Icon,
 } from "@tabler/icons-react";
 
@@ -30,6 +35,9 @@ export const APROVACOES: ItemMenu = {
 };
 
 const DASHBOARD: ItemMenu = { rotulo: "Dashboard", caminho: "/dashboard", icone: IconLayoutDashboard };
+
+/** Tokens de API pessoais: todo perfil tem os seus. */
+const TOKENS: ItemMenu = { rotulo: "Tokens de API", caminho: "/tokens", icone: IconKey };
 
 export const MENU_OPERADOR: ItemMenu[] = [
   { rotulo: "Início", caminho: "/", icone: IconHome },
@@ -60,20 +68,33 @@ export const MENU_OPERADOR: ItemMenu[] = [
       { rotulo: "Auto-categorias", caminho: "/cadastros/auto-categorias" },
       { rotulo: "Campos extras", caminho: "/cadastros/campos-extras" },
       { rotulo: "SLA (prazos e expediente)", caminho: "/cadastros/sla" },
+      { rotulo: "Tags", caminho: "/cadastros/tags" },
     ].sort((a, b) => a.rotulo.localeCompare(b.rotulo, "pt-BR")),
   },
   DASHBOARD,
+  TOKENS,
 ];
 
-/** Só o administrador vê (e altera) os acessos. */
+/** Só o administrador vê (e altera) os acessos e as telas de administração. */
 export const MENU_ADMIN: ItemMenu[] = [
-  ...MENU_OPERADOR.filter((i) => i !== DASHBOARD),
+  ...MENU_OPERADOR.filter((i) => i !== DASHBOARD && i !== TOKENS),
   { rotulo: "Acessos", caminho: "/acessos", icone: IconShieldLock },
+  {
+    rotulo: "Administração",
+    icone: IconSettings,
+    filhos: [
+      { rotulo: "Tarefas agendadas", caminho: "/admin/tarefas-agendadas", icone: IconAlarm },
+      { rotulo: "Webhooks", caminho: "/admin/webhooks", icone: IconWebhook },
+      { rotulo: "Auditoria", caminho: "/admin/auditoria", icone: IconHistory },
+    ],
+  },
   DASHBOARD,
+  TOKENS,
 ];
 
 export const MENU_SOLICITANTE: ItemMenu[] = [
   { rotulo: "Início", caminho: "/", icone: IconHome },
   { rotulo: "Meus chamados", caminho: "/chamados", icone: IconList },
   APROVACOES,
+  TOKENS,
 ];
