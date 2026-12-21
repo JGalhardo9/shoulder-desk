@@ -21,6 +21,7 @@ import enum
 import json
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -57,6 +58,7 @@ from app.models import (
     TipoOcorrencia,
     Unidade,
     Usuario,
+    VisaoSalva,
     Webhook,
 )
 
@@ -72,10 +74,11 @@ class Regra:
     area: str
     ignorar: frozenset[str] = frozenset()  # colunas que mudam sozinhas (ruído)
     colecoes: tuple[str, ...] = ()  # relações N:N guardadas só em tabela de ligação
+    quando: Callable[[object], bool] | None = None  # audita só os registros que passam (ex.: visão compartilhada)
 
 
-def _r(area: str, ignorar: tuple[str, ...] = (), colecoes: tuple[str, ...] = ()) -> Regra:
-    return Regra(area, frozenset(ignorar), colecoes)
+def _r(area: str, ignorar: tuple[str, ...] = (), colecoes: tuple[str, ...] = (), quando=None) -> Regra:
+    return Regra(area, frozenset(ignorar), colecoes, quando)
 
 
 REGRAS: dict[type, Regra] = {
@@ -89,6 +92,7 @@ REGRAS: dict[type, Regra] = {
     Usuario: _r("ACESSOS", colecoes=("grupos",)),
     ApiToken: _r("ACESSOS", ignorar=("ultimo_uso_em",)),
     Webhook: _r("ACESSOS"),
+    VisaoSalva: _r("CADASTROS", quando=lambda v: v.usuario_id is None),  # só as compartilhadas; a pessoal é do dono
     TarefaAgendada: _r("ACESSOS", ignorar=("proxima_execucao_em", "ultima_execucao_em", "ultima_quantidade",
                                            "ultimo_erro", "executando_ate")),
 }
@@ -127,23 +131,28 @@ def _nomes(objs) -> list[str]:
     return sorted(str(getattr(o, "nome", None) or getattr(o, "id", "?")) for o in objs)
 
 
+def _regra(obj) -> Regra | None:
+    regra = REGRAS.get(type(obj))
+    return regra if regra and (regra.quando is None or regra.quando(obj)) else None
+
+
 def _linhas(sessao: Session):
     """(obj, regra, acao, antes, depois) de tudo que esta gravação mudou."""
     for obj in sessao.new:
-        regra = REGRAS.get(type(obj))
+        regra = _regra(obj)
         if regra:
             colunas = inspect(type(obj)).column_attrs
             depois = {c.key: _campo(c.key, getattr(obj, c.key)) for c in colunas
                       if c.key not in regra.ignorar and getattr(obj, c.key) is not None}
             yield obj, regra, "CRIAR", None, depois
     for obj in sessao.deleted:
-        regra = REGRAS.get(type(obj))
+        regra = _regra(obj)
         if regra:
             antes = {c.key: _campo(c.key, getattr(obj, c.key)) for c in inspect(type(obj)).column_attrs
                      if c.key not in regra.ignorar and getattr(obj, c.key) is not None}
             yield obj, regra, "APAGAR", antes, None
     for obj in sessao.dirty:
-        regra = REGRAS.get(type(obj))
+        regra = _regra(obj)
         if not regra:
             continue
         estado = inspect(obj)

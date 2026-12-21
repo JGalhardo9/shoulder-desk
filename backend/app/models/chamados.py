@@ -317,6 +317,16 @@ class Tag(Base):
     ativo: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class VisaoSalva(Base):
+    """Filtros da lista de chamados salvos com nome. ``usuario_id`` nulo = compartilhada (todos veem)."""
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(Unicode(100))
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("desk.Usuario.id"))
+    filtros: Mapped[str] = mapped_column(TextoLongo)  # JSON com os parâmetros de GET /chamados
+    criado_em: Mapped[datetime] = mapped_column(DataHora, default=agora_utc)
+
+
 class ChamadoTag(Base):
     chamado_id: Mapped[int] = mapped_column(ForeignKey("desk.Chamado.id"), primary_key=True, autoincrement=False)
     tag_id: Mapped[int] = mapped_column(ForeignKey("desk.Tag.id"), primary_key=True, autoincrement=False)

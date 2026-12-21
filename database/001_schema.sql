@@ -567,6 +567,20 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ChamadoTag_Tag')
     CREATE INDEX IX_ChamadoTag_Tag ON desk.ChamadoTag(TagId, ChamadoId);
 GO
 
+/* Visões salvas: filtros da lista de chamados com nome. UsuarioId NULL = compartilhada (só admin gerencia) */
+IF OBJECT_ID(N'desk.VisaoSalva') IS NULL
+CREATE TABLE desk.VisaoSalva (
+    Id         int IDENTITY    CONSTRAINT PK_VisaoSalva PRIMARY KEY,
+    Nome       nvarchar(100)   NOT NULL,
+    UsuarioId  int             NULL     CONSTRAINT FK_VisaoSalva_Usuario REFERENCES desk.Usuario(Id),
+    Filtros    nvarchar(max)   NOT NULL,   -- JSON com os parâmetros de GET /chamados
+    CriadoEm   datetime2(0)    NOT NULL CONSTRAINT DF_VisaoSalva_CriadoEm DEFAULT SYSUTCDATETIME()
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_VisaoSalva_Usuario')
+    CREATE INDEX IX_VisaoSalva_Usuario ON desk.VisaoSalva(UsuarioId);
+GO
+
 /* Token de API pessoal: só o hash é guardado; age como o dono, limitado aos escopos */
 IF OBJECT_ID(N'desk.ApiToken') IS NULL
 CREATE TABLE desk.ApiToken (
