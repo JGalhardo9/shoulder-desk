@@ -3,7 +3,7 @@ e consulta de prioridades / matriz Impacto x Urgência."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.comum import Texto, apagar, garantir_unico, obter_ou_404, salvar
@@ -156,7 +156,9 @@ def _validar_inicial(obj: Status) -> None:
 def _tornar_unico_inicial(db: Session, obj: Status) -> None:
     """Só pode haver um status inicial: ao marcar um, desmarca os outros."""
     if obj.inicial:
-        db.execute(update(Status).where(Status.id != obj.id, Status.inicial).values(inicial=False))
+        # pelo ORM (não update em lote) para a auditoria ver quem deixou de ser inicial
+        for outro in db.scalars(select(Status).where(Status.id != obj.id, Status.inicial)).all():
+            outro.inicial = False
 
 
 @status_router.get("", response_model=list[StatusOut], summary="Listar status")
