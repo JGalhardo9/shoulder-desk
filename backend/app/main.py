@@ -20,7 +20,7 @@ from app.api import api_router
 from app.config import get_settings
 from app.db import SessionLocal, engine, get_db
 from app.models import Base
-from app.services import sla as sla_servico
+from app.services import sla as sla_servico, tarefas as tarefas_servico
 
 log = logging.getLogger("shoulderdesk")
 
@@ -28,16 +28,17 @@ settings = get_settings()
 
 
 async def _verificar_sla_periodicamente(intervalo: int = 60) -> None:
-    """A cada minuto marca os SLAs que venceram (e registra no histórico do chamado)."""
+    """A cada minuto: avisa/marca os SLAs e roda as tarefas agendadas cuja hora chegou."""
     def rodar() -> None:
-        with SessionLocal() as db:
-            sla_servico.verificar_violacoes(db)
+        for verificar in (sla_servico.verificar_violacoes, tarefas_servico.executar_vencidas):
+            try:  # uma falha não impede a outra verificação
+                with SessionLocal() as db:
+                    verificar(db)
+            except Exception:
+                log.exception("Falha em %s", verificar.__name__)
 
     while True:
-        try:
-            await asyncio.to_thread(rodar)
-        except Exception:  # um erro não pode parar a verificação
-            log.exception("Falha ao verificar SLA")
+        await asyncio.to_thread(rodar)
         await asyncio.sleep(intervalo)
 
 

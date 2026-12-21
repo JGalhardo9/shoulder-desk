@@ -111,6 +111,10 @@ def sla_perto_de_vencer(db: Session, chamado: Chamado, minutos: int) -> None:
             f"O prazo (SLA) do chamado vence em {minutos} min", None)
 
 
+def lembrete(db: Session, chamado: Chamado, texto: str) -> None:
+    _enviar(db, chamado, _responsaveis(db, chamado), "LEMBRETE", texto, None)
+
+
 def aprovacao_pedida(db: Session, chamado: Chamado, aprovadores: Iterable[Usuario], autor: Usuario) -> None:
     _enviar(db, chamado, aprovadores, "APROVACAO", f"{autor.nome} pediu a sua aprovação", autor)
 
