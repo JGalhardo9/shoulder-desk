@@ -3,41 +3,17 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.usuario_atual import UsuarioAtual
 from app.db import get_db
 from app.models import Notificacao
-from app.schemas.chamados import DataUTC
 from app.services import notificacoes as servico
+from app.schemas.notificacoes import MarcarLidas, NotificacaoOut, Notificacoes
 
 router = APIRouter(prefix="/notificacoes", tags=["Notificações"])
 DB = Annotated[Session, Depends(get_db)]
-
-
-class NotificacaoOut(BaseModel):
-    id: int
-    tipo: str
-    texto: str
-    chamado_id: int
-    chamado_codigo: str
-    chamado_assunto: str
-    autor_nome: str | None
-    criado_em: DataUTC
-    lida: bool
-
-
-class Notificacoes(BaseModel):
-    itens: list[NotificacaoOut]
-    nao_lidas: int
-    nao_vistas: int  # chegaram depois da última vez que a pessoa abriu o sino (a bolinha)
-
-
-class MarcarLidas(BaseModel):
-    ids: list[int] | None = None  # None = todas
-    chamado_id: int | None = None  # só as deste chamado (ao abrir o chamado)
 
 
 @router.get("", response_model=Notificacoes, summary="Meus avisos, mais novos primeiro")

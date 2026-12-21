@@ -9,7 +9,7 @@ Cria ``dw_demo.db`` (SQLite) com datas relativas a hoje, simulando:
 - bpm_instancia / bpm_responsavel: um reembolso parado no Financeiro porque o
   aprovador está ausente (férias) e sem substituto.
 
-Recria do zero a cada execução:  uv run python -m app.demo_dw
+Recria do zero a cada execução:  uv run python -m app.scripts.demo_dw
 Horários no fuso de Brasília, como num DW de verdade.
 """
 

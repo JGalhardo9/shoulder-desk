@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, model_validator
 
-from app.api.comum import Texto
+from app.schemas.comum import Texto
 from app.models import DecisaoAprovacao, Nivel, Perfil, SituacaoStatus
 
 

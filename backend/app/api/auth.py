@@ -3,21 +3,15 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
 from app.models import Usuario
+from app.schemas.auth import ConfigLogin, PerfilTeste
 
 router = APIRouter(prefix="/auth", tags=["Login"])
-
-
-class ConfigLogin(BaseModel):
-    modo: str  # "dev" ou "okta"
-    issuer: str | None = None
-    client_id: str | None = None
 
 
 @router.get("/config", response_model=ConfigLogin, summary="Como o frontend deve fazer login")
@@ -30,12 +24,6 @@ def config():
 
 # os três usuários da demonstração (carga inicial): Admin, Operador e Loja
 IDS_TESTE = (1, 2, 3)
-
-
-class PerfilTeste(BaseModel):
-    id: int
-    nome: str
-    perfil: str
 
 
 @router.get("/perfis-teste", response_model=list[PerfilTeste], summary="Usuários da demonstração (só no modo dev)")

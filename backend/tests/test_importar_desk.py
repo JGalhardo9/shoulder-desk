@@ -1,6 +1,6 @@
 from sqlalchemy import select
 
-from app.importar_desk import importar
+from app.scripts.importar_desk import importar
 from app.models import AutoCategoria, CampoExtra, Categoria
 
 

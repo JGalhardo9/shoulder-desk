@@ -6,7 +6,6 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -14,31 +13,11 @@ from app.api.usuario_atual import admin_atual
 from app.auditoria import REGRAS
 from app.db import get_db
 from app.models import AuditoriaLog, Usuario
-from app.schemas.chamados import DataUTC, Ref
+from app.schemas.chamados import Ref
+from app.schemas.auditoria import AuditoriaItem, AuditoriaPagina
 
 router = APIRouter(prefix="/auditoria", tags=["Auditoria"], dependencies=[Depends(admin_atual)])
 DB = Annotated[Session, Depends(get_db)]
-
-
-class AuditoriaItem(BaseModel):
-    id: int
-    criado_em: DataUTC
-    usuario: Ref | None  # None = sistema
-    origem: Literal["USUARIO", "TOKEN", "SISTEMA"]
-    area: Literal["CADASTROS", "SLA", "ACESSOS"]
-    entidade: str
-    registro_id: str
-    rotulo: str | None
-    acao: Literal["CRIAR", "ALTERAR", "APAGAR"]
-    antes: dict | None
-    depois: dict | None
-
-
-class AuditoriaPagina(BaseModel):
-    itens: list[AuditoriaItem]
-    total: int
-    pagina: int
-    tamanho: int
 
 
 @router.get("/entidades", summary="Tabelas auditadas por área (para os filtros)")

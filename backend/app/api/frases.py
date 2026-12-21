@@ -3,39 +3,17 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.api.comum import Texto, obter_ou_404, salvar
+from app.api.comum import obter_ou_404, salvar
 from app.api.usuario_atual import OperadorAtual
 from app.db import get_db
 from app.models import AutoCategoria, FrasePronta, Interacao, Usuario
+from app.schemas.frases import FraseAlterar, FraseCriar, FraseOut
 
 router = APIRouter(prefix="/frases-prontas", tags=["Frases prontas"])
 DB = Annotated[Session, Depends(get_db)]
-
-
-class FraseOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    nome: str
-    texto: str
-    auto_categoria_id: int | None
-    ativo: bool
-
-
-class FraseCriar(BaseModel):
-    nome: Texto(150)
-    texto: Texto()
-    auto_categoria_id: int | None = None
-
-
-class FraseAlterar(BaseModel):
-    nome: Texto(150) | None = None
-    texto: Texto() | None = None
-    auto_categoria_id: int | None = None
-    ativo: bool | None = None
 
 
 def frase_do_usuario(db: Session, id_: int, usuario: Usuario) -> FrasePronta:

@@ -4,65 +4,19 @@ Consulta: operadores. Criar/alterar (perfil, unidade, equipes, ativo): só admin
 Com o login Google (parte 11) o usuário entra pelo e-mail cadastrado aqui.
 """
 
-import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.usuario_atual import AdminAtual, OperadorAtual, UsuarioAtual
 from app.db import get_db
 from app.models import Grupo, GrupoOperador, Perfil, Unidade, Usuario
+from app.schemas.usuarios import UsuarioCriar, UsuarioOut, UsuarioSalvar
 
 router = APIRouter(prefix="/usuarios", tags=["Usuários"])
 DB = Annotated[Session, Depends(get_db)]
-
-EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-
-
-class UsuarioOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    nome: str
-    email: str
-    perfil: Perfil
-    unidade_id: int | None
-    grupos_ids: list[int]
-    ativo: bool
-
-
-class UsuarioSalvar(BaseModel):
-    nome: str | None = Field(None, min_length=1, max_length=150)
-    email: str | None = Field(None, max_length=200)
-    perfil: Perfil | None = None
-    unidade_id: int | None = None
-    grupos_ids: list[int] | None = None
-    ativo: bool | None = None
-
-    @field_validator("nome")
-    @classmethod
-    def _nome(cls, v: str | None) -> str | None:
-        if v is not None and not v.strip():
-            raise ValueError("Informe o nome.")
-        return v.strip() if v else v
-
-    @field_validator("email")
-    @classmethod
-    def _email(cls, v: str | None) -> str | None:
-        if v is None:
-            return v
-        v = v.strip().lower()
-        if not EMAIL.match(v):
-            raise ValueError("E-mail inválido.")
-        return v
-
-
-class UsuarioCriar(UsuarioSalvar):
-    nome: str = Field(min_length=1, max_length=150)
-    email: str = Field(max_length=200)
-    perfil: Perfil = Perfil.SOLICITANTE
 
 
 def _out(u: Usuario) -> UsuarioOut:

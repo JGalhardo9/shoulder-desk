@@ -4,8 +4,8 @@ from sqlalchemy import select
 
 from app import seed
 from app.models import AutoCategoria, Catalogo, Categoria, Grupo, TipoOcorrencia
-from app.planos_catalogo import ENGENHARIA_DADOS, PLANOS
-from app.reorganizar_catalogo import aplicar, nome_completo, validar
+from app.scripts.planos_catalogo import ENGENHARIA_DADOS, PLANOS
+from app.scripts.reorganizar_catalogo import aplicar, nome_completo, validar
 
 PD = "TI - PAROU DE FUNCIONAR - "
 

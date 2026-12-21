@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     # Bancos que a IA pode consultar (só SELECT): nome -> URL do SQLAlchemy.
     # Em produção use um login SOMENTE LEITURA, ex.:
     #   IA_BANCOS={"dw": "mssql+pymssql://ia_leitura:senha@servidor/DW"}
-    # Padrão: o banco de demonstração criado por "uv run python -m app.demo_dw".
+    # Padrão: o banco de demonstração criado por "uv run python -m app.scripts.demo_dw".
     ia_bancos: dict[str, str] = {"dw_demo": "sqlite:///./dw_demo.db"}
     # O que tem em cada banco (ajuda a IA a saber onde procurar)
     ia_bancos_sobre: dict[str, str] = {

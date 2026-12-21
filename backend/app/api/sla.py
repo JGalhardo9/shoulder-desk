@@ -1,21 +1,18 @@
 """Configuração do SLA: prazos por prioridade, expediente e feriados.
 Ler: qualquer usuário logado. Alterar: só administrador (cadastro_protegido)."""
 
-from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import extract, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.comum import Texto
 from app.db import get_db
 from app.models import Expediente, Feriado, Sla
+from app.schemas.sla import DIAS, DiaExpediente, FeriadoOut, FeriadoSalvar, SlaAlterar, SlaOut, _minutos
 
 DB = Annotated[Session, Depends(get_db)]
-DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
 
 
 # ---------------------------------------------------------------------------
@@ -23,28 +20,6 @@ DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
 # ---------------------------------------------------------------------------
 
 prazos = APIRouter(prefix="/sla", tags=["SLA"])
-
-
-class PrioridadeSla(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    nome: str
-    cor: str | None
-
-
-class SlaOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    nome: str
-    prioridade: PrioridadeSla
-    minutos: int
-    ativo: bool
-
-
-class SlaAlterar(BaseModel):
-    nome: Texto(100) | None = None
-    minutos: int | None = Field(None, ge=1, le=60 * 24 * 60)
-    ativo: bool | None = None
 
 
 @prazos.get("", response_model=list[SlaOut], summary="Prazos por prioridade")
@@ -72,25 +47,6 @@ expediente = APIRouter(prefix="/expediente", tags=["SLA"])
 
 def _hora(minutos: int) -> str:
     return f"{minutos // 60:02d}:{minutos % 60:02d}"
-
-
-def _minutos(hora: str) -> int:
-    h, m = hora.split(":")
-    return int(h) * 60 + int(m)
-
-
-class DiaExpediente(BaseModel):
-    dia_semana: int = Field(ge=0, le=6)
-    nome: str = ""
-    aberto: bool
-    inicio: str = Field("08:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
-    fim: str = Field("18:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$|^24:00$")
-
-    @model_validator(mode="after")
-    def _horario(self):
-        if self.aberto and _minutos(self.fim) <= _minutos(self.inicio):
-            raise ValueError(f"{DIAS[self.dia_semana]}: o fim precisa ser depois do início.")
-        return self
 
 
 @expediente.get("", response_model=list[DiaExpediente], summary="Expediente da semana")
@@ -128,25 +84,6 @@ def salvar_expediente(dias: list[DiaExpediente], db: DB):
 # ---------------------------------------------------------------------------
 
 feriados = APIRouter(prefix="/feriados", tags=["SLA"])
-
-
-class FeriadoOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    data: date
-    nome: str
-
-
-class FeriadoSalvar(BaseModel):
-    data: date
-    nome: Texto(100)
-
-    @field_validator("data")
-    @classmethod
-    def _ano(cls, v: date) -> date:
-        if not 2000 <= v.year <= 2100:
-            raise ValueError("Data fora do intervalo.")
-        return v
 
 
 @feriados.get("", response_model=list[FeriadoOut], summary="Feriados (filtro por ano)")

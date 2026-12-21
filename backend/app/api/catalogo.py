@@ -8,57 +8,19 @@ from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.comum import obter_ou_404
 from app.api.usuario_atual import UsuarioAtual
 from app.db import get_db
-from app.models import AutoCategoria, AutoCategoriaCampoExtra, Catalogo, Chamado, Grupo, MatrizPrioridade, Status, TipoCampo
+from app.models import AutoCategoria, AutoCategoriaCampoExtra, Catalogo, Chamado, Grupo, MatrizPrioridade, Status
 from app.models.base import agora_utc
-from app.schemas.chamados import PrioridadeRef, Ref
 from app.services.chamados import ENCERRADOS
+from app.schemas.catalogo import CampoExtraOut, ItemCatalogo, Repeticao
 
 router = APIRouter(prefix="/catalogo", tags=["Catálogo"])
 DB = Annotated[Session, Depends(get_db)]
-
-
-class CampoExtraOut(BaseModel):
-    id: int
-    nome: str
-    tipo: TipoCampo
-    opcoes: list[str]
-    multipla: bool
-    obrigatorio: bool
-    ajuda: str | None
-    mascara: str | None
-
-
-class AreaRef(Ref):
-    descricao: str | None
-    icone: str | None
-
-
-class SetorRef(Ref):
-    descricao: str | None
-    icone: str | None
-    ordem: int
-
-
-class ItemCatalogo(Ref):
-    """`nome` é o assunto completo; `caminho` são as partes separadas por " - "."""
-
-    caminho: list[str]
-    descricao: str | None
-    catalogos: list[Ref]
-    grupo: AreaRef
-    setor: SetorRef | None = Field(None, description="Setor da área (TI, Fiscal...). Sem setor: fica em 'Outros'")
-    prioridade: PrioridadeRef
-    impacto: int
-    urgencia: int
-    exige_anexo: bool
-    campos_extras: list[CampoExtraOut]
 
 
 @router.get("", response_model=list[ItemCatalogo], summary="Assuntos disponíveis para abrir chamado")
@@ -105,14 +67,6 @@ def listar(
         )
         for ac in db.scalars(consulta)
     ]
-
-
-class Repeticao(BaseModel):
-    """Chamados do próprio usuário com o mesmo assunto (aviso antes de abrir outro)."""
-
-    abertos: int
-    finalizados_recentes: int
-    dias: int
 
 
 @router.get("/{id_}/repeticao", response_model=Repeticao, summary="Meus chamados com este assunto")

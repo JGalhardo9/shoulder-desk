@@ -1,6 +1,6 @@
 """Importa do Desk Manager as auto-categorias (assuntos) e os campos extras.
 
-Uso:  uv run python -m app.importar_desk caminho/desk_autocategorias.json
+Uso:  uv run python -m app.scripts.importar_desk caminho/desk_autocategorias.json
 
 O arquivo vem da leitura (só leitura) das telas Auto-Categorias e Campos Extras do Desk:
   lista               /AutoCategorias/lista

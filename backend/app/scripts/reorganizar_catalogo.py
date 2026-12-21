@@ -3,10 +3,10 @@
 Cada assunto novo junta um ou mais assuntos antigos do Desk. O primeiro antigo da mesma área
 que existir é reaproveitado (renomeado), assim os chamados que já apontam para ele continuam
 ligados ao assunto novo; os outros antigos são desativados (não somem: o histórico continua).
-Pode rodar de novo sem estragar nada. Os planos de cada área estão em app/planos_catalogo.py.
+Pode rodar de novo sem estragar nada. Os planos de cada área estão em app/scripts/planos_catalogo.py.
 
-    uv run python -m app.reorganizar_catalogo todas                 # mostra o plano
-    uv run python -m app.reorganizar_catalogo sistemas --aplicar    # grava uma área
+    uv run python -m app.scripts.reorganizar_catalogo todas                 # mostra o plano
+    uv run python -m app.scripts.reorganizar_catalogo sistemas --aplicar    # grava uma área
 """
 
 from __future__ import annotations
@@ -192,11 +192,11 @@ def aplicar(db: Session, plano: Plano, gravar: bool = False, previstos: set[str]
 
 
 def main(argv: list[str]) -> int:
-    from app.planos_catalogo import PLANOS
+    from app.scripts.planos_catalogo import PLANOS
 
     opcoes = [*PLANOS, "todas"]
     if not argv or argv[0] not in opcoes:
-        print(f"Uso: python -m app.reorganizar_catalogo [{'|'.join(opcoes)}] [--aplicar]")
+        print(f"Uso: python -m app.scripts.reorganizar_catalogo [{'|'.join(opcoes)}] [--aplicar]")
         return 2
     erros = validar(list(PLANOS.values()))
     if erros:
