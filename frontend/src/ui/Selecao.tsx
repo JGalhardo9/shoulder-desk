@@ -323,7 +323,9 @@ export function Selecao({
             aberto && "rotate-180",
           )}
         />
-        {/* guarda o valor para formulários e dispara o onChange real */}
+        {/* guarda o valor para formulários e dispara o onChange real. Sem `required`:
+            o balão nativo do navegador (em inglês) esconderia a validação das telas;
+            o obrigatório é indicado no botão (aria-required) e validado por quem usa. */}
         <select
           ref={nativo}
           tabIndex={-1}
@@ -331,7 +333,6 @@ export function Selecao({
           className="pointer-events-none absolute inset-0 -z-10 opacity-0"
           name={name}
           form={form}
-          required={required}
           disabled={disabled}
           value={atual}
           onChange={onChange ?? (() => undefined)}
