@@ -20,6 +20,7 @@ from __future__ import annotations
 import enum
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -103,8 +104,15 @@ def _valor(v):
     return v
 
 
+_CREDENCIAL_URL = re.compile(r"(?<=//)[^/@\s]*@")
+
+
 def _campo(chave: str, v):
-    return "(alterado)" if chave in SEGREDOS and v is not None else _valor(v)
+    if chave in SEGREDOS and v is not None:
+        return "(alterado)"
+    if chave == "url" and isinstance(v, str):
+        return _CREDENCIAL_URL.sub("***@", v)  # user:senha@host -> ***@host
+    return _valor(v)
 
 
 def _rotulo(obj) -> str | None:
@@ -147,7 +155,7 @@ def _linhas(sessao: Session):
             if h.has_changes() and (h.added or h.deleted):
                 novo = h.added[0] if h.added else None
                 velho = h.deleted[0] if h.deleted else None
-                if _valor(novo) != _valor(velho):
+                if _valor(novo) != _valor(velho):  # compara o valor real; só grava o mascarado
                     antes[c.key], depois[c.key] = _campo(c.key, velho), _campo(c.key, novo)
         for nome in regra.colecoes:
             h = estado.attrs[nome].history

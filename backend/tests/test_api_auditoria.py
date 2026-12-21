@@ -165,3 +165,50 @@ def test_entidades_para_filtro(client):
     e = client.get("/api/auditoria/entidades", headers=ADMIN).json()
     assert set(e) == {"CADASTROS", "SLA", "ACESSOS"}
     assert "Sla" in e["SLA"] and "Usuario" in e["ACESSOS"] and "Categoria" in e["CADASTROS"]
+
+
+def test_trocar_status_inicial_audita_o_que_deixou_de_ser_inicial(client):
+    antigo = next(s for s in client.get("/api/status", headers=ADMIN).json() if s["inicial"])
+    novo = client.post("/api/status", json={"nome": "Novo inicial", "situacao": "A"}, headers=ADMIN).json()
+    r = client.patch(f"/api/status/{novo['id']}", json={"inicial": True}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    rec = [i for i in itens(client, entidade="Status", registro_id=str(antigo["id"])) if i["acao"] == "ALTERAR"]
+    assert rec and rec[0]["antes"] == {"inicial": True} and rec[0]["depois"] == {"inicial": False}
+
+
+def test_apagar_setor_audita_as_areas_que_ficaram_sem_setor(client):
+    setor = client.post("/api/setores", json={"nome": "Setor temp"}, headers=ADMIN).json()
+    grupo = client.post("/api/grupos", json={"nome": "Area temp", "setor_id": setor["id"]}, headers=ADMIN).json()
+    assert client.delete(f"/api/setores/{setor['id']}", headers=ADMIN).status_code == 204
+    rec = [i for i in itens(client, entidade="Grupo", registro_id=str(grupo["id"])) if i["acao"] == "ALTERAR"]
+    assert rec and rec[0]["antes"] == {"setor_id": setor["id"]} and rec[0]["depois"] == {"setor_id": None}
+
+
+def test_apagar_grupo_audita_quem_perdeu_a_equipe(client):
+    g = client.post("/api/grupos", json={"nome": "Equipe temp"}, headers=ADMIN).json()
+    client.patch("/api/usuarios/2", json={"grupos_ids": [g["id"]]}, headers=ADMIN)
+    assert client.delete(f"/api/grupos/{g['id']}", headers=ADMIN).status_code == 204
+    perda = itens(client, entidade="Usuario", registro_id="2")[0]
+    assert perda["area"] == "ACESSOS" and perda["usuario"]["id"] == 1
+    assert perda["antes"]["grupos"] == ["Equipe temp"] and perda["depois"]["grupos"] == []
+
+
+def test_url_do_webhook_nao_grava_credencial(client, engine):
+    # a API já recusa user:senha@, mas a auditoria também mascara (dado antigo, script, outro caminho)
+    from app.models import Webhook
+    with Session(engine) as db:
+        w = Webhook(nome="ERP", url="https://robo:s3nha@erp.exemplo.com/hook", segredo="x",
+                    eventos="chamado.criado", criado_por_id=1)
+        db.add(w)
+        db.commit()
+        assert w.url  # carrega o valor antigo
+        w.url = "https://outro:xyz123@erp.exemplo.com/h2"
+        db.commit()
+        wid = w.id
+    registros = itens(client, entidade="Webhook", registro_id=str(wid))
+    assert len(registros) == 2
+    texto = str(registros)
+    assert "s3nha" not in texto and "xyz123" not in texto and "robo" not in texto
+    assert registros[1]["depois"]["url"] == "https://***@erp.exemplo.com/hook"  # criar
+    assert registros[0]["antes"]["url"] == "https://***@erp.exemplo.com/hook"
+    assert registros[0]["depois"]["url"] == "https://***@erp.exemplo.com/h2"

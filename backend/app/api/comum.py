@@ -4,9 +4,11 @@ from typing import Annotated
 
 from fastapi import HTTPException, status
 from pydantic import StringConstraints
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
+from app.models.base import Base
 
 
 def Texto(maximo: int | None = None, minimo: int = 1):
@@ -86,10 +88,15 @@ def apagar(db: Session, obj, nome: str, *, ligacoes: tuple[str, ...] = (), anula
             "Desative para tirar das listas sem perder o histórico.",
         )
     for t, coluna in alvos:
-        if t.name in ligacoes:
+        if t.name == "GrupoOperador":
+            # pelo ORM (não delete em lote): cada usuário que perde a equipe entra na auditoria de acessos
+            for operador in list(obj.operadores):
+                operador.grupos.remove(obj)
+            db.flush()
+        elif t.name in ligacoes:
             db.execute(delete(t).where(coluna == obj.id))
         elif f"{t.name}.{coluna.name}" in anular:
-            db.execute(update(t).where(coluna == obj.id).values({coluna.key: None}))
+            _anular_pelo_orm(db, t, coluna, obj.id)
     db.expire_all()  # as coleções carregadas não têm mais as linhas de ligação
     db.delete(obj)
     try:
@@ -97,3 +104,11 @@ def apagar(db: Session, obj, nome: str, *, ligacoes: tuple[str, ...] = (), anula
     except IntegrityError as erro:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, f"Não dá para apagar “{nome}”: está em uso.") from erro
+
+
+def _anular_pelo_orm(db: Session, tabela, coluna, id_: int) -> None:
+    """Esvazia a coluna linha a linha pelo ORM (não update em lote), para a auditoria registrar."""
+    modelo = next(m.class_ for m in Base.registry.mappers if m.local_table is tabela)
+    atributo = modelo.__mapper__.get_property_by_column(coluna).key
+    for linha in db.scalars(select(modelo).where(getattr(modelo, atributo) == id_)).all():
+        setattr(linha, atributo, None)
