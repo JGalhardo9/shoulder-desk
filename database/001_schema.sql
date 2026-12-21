@@ -543,6 +543,12 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditoriaLog_Registro')
     CREATE INDEX IX_AuditoriaLog_Registro ON desk.AuditoriaLog(Entidade, RegistroId, Id DESC);
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditoriaLog_Area')
+    CREATE INDEX IX_AuditoriaLog_Area ON desk.AuditoriaLog(Area, Id DESC);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditoriaLog_Usuario')
+    CREATE INDEX IX_AuditoriaLog_Usuario ON desk.AuditoriaLog(UsuarioId, Id DESC);
+GO
 
 /* Tags: etiquetas internas dos chamados (só operadores) */
 IF OBJECT_ID(N'desk.Tag') IS NULL
