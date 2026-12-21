@@ -40,6 +40,7 @@ from app.schemas.chamados import (
     Pagina,
     SlaResumo,
 )
+from app.services import anexos_seguranca
 from app.services import aprovacoes as fluxo_aprovacao
 from app.services import chamados as regras
 from app.services import sla as sla_servico
@@ -277,7 +278,9 @@ async def enviar_anexo(
         if inter is None or inter.chamado_id != chamado.id:
             raise RegraViolada("A interação informada não é deste chamado.")
 
-    nome = Path(arquivo.filename or "arquivo").name.strip() or "arquivo"
+    nome = anexos_seguranca.nome_seguro(arquivo.filename)
+    if (proibida := anexos_seguranca.extensao_proibida(nome)) is not None:
+        raise RegraViolada(f"Arquivos .{proibida} não são permitidos como anexo.")
     pasta = Path(get_settings().anexos_dir) / str(chamado.id)
     pasta.mkdir(parents=True, exist_ok=True)
     destino = pasta / f"{uuid.uuid4().hex}_{nome}"
@@ -296,7 +299,7 @@ async def enviar_anexo(
         raise
 
     anexo = Anexo(chamado=chamado, interacao_id=interacao_id, nome_arquivo=nome[:260], caminho=str(destino),
-                  content_type=(arquivo.content_type or "application/octet-stream")[:150],
+                  content_type=anexos_seguranca.tipo_pelo_nome(nome),
                   tamanho_bytes=tamanho, enviado_por=usuario)
     db.add(anexo)
     regras.registrar_log(db, chamado, usuario, "ANEXO", arquivo=nome, bytes=tamanho)
@@ -318,7 +321,8 @@ def baixar_anexo(id_: int, db: DB, usuario: UsuarioAtual):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Anexo não encontrado.")
     if not Path(anexo.caminho).is_file():
         raise HTTPException(status.HTTP_410_GONE, "O arquivo não está mais disponível no servidor.")
-    return FileResponse(anexo.caminho, media_type=anexo.content_type, filename=anexo.nome_arquivo)
+    return FileResponse(anexo.caminho, media_type=anexos_seguranca.tipo_pelo_nome(anexo.nome_arquivo),
+                        headers=anexos_seguranca.cabecalhos_download(anexo.nome_arquivo))
 
 
 # ---------------------------------------------------------------------------
