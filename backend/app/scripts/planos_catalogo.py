@@ -1,4 +1,4 @@
-"""Planos de reorganização dos assuntos, área por área (ver app/reorganizar_catalogo.py).
+"""Planos de reorganização dos assuntos, área por área (ver app/scripts/reorganizar_catalogo.py).
 
 Regra geral: a pessoa escolhe a área; dentro dela os assuntos ficam agrupados pelo sistema ou
 equipamento (a seção) e o nome diz o que aconteceu, em linguagem simples. "Parou de funcionar"
@@ -6,8 +6,8 @@ e "preciso algo novo" não aparecem no nome: isso já é o Tipo de Ocorrência.
 """
 
 from app.models.enums import TipoCampo
-from app.reorganizar_catalogo import Assunto as A
-from app.reorganizar_catalogo import Campo, Plano
+from app.scripts.reorganizar_catalogo import Assunto as A
+from app.scripts.reorganizar_catalogo import Campo, Plano
 
 INC = "Incidente"
 PROB = "Problema"

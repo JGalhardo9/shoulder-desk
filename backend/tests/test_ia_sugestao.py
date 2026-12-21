@@ -8,7 +8,7 @@ from types import SimpleNamespace as NS
 import pytest
 from sqlalchemy import text
 
-from app import demo_dw
+from app.scripts import demo_dw
 from app.config import get_settings
 from app.services import ia_banco
 from app.services import ia_sugestao as ia

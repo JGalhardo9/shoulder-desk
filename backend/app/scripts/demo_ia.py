@@ -3,7 +3,7 @@
 Cria 9 chamados já resolvidos (com a solução na conversa) e 2 em aberto, parecidos
 com eles. Só para o banco de testes. Pode rodar de novo: o que já existe é pulado.
 
-    uv run python -m app.demo_ia
+    uv run python -m app.scripts.demo_ia
 """
 
 import sys

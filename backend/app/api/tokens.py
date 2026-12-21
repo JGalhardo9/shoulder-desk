@@ -1,44 +1,21 @@
 """Tokens de API pessoais, só para administrador: cada admin cria, vê e revoga os seus. Não funciona com token de API
 (um token não cria outro token)."""
 
-from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.comum import Texto
 from app.api.usuario_atual import AdminAtual, admin_atual
 from app.db import get_db
 from app.models import ApiToken
 from app.models.base import agora_utc
 from app.services import tokens_api
+from app.schemas.tokens import TokenCriado, TokenCriar, TokenOut
 
 router = APIRouter(prefix="/tokens", tags=["Tokens de API"], dependencies=[Depends(admin_atual)])
 DB = Annotated[Session, Depends(get_db)]
-
-
-class TokenOut(BaseModel):
-    id: int
-    nome: str
-    prefixo: str
-    escopos: list[str]
-    expira_em: datetime | None
-    ultimo_uso_em: datetime | None
-    revogado_em: datetime | None
-    criado_em: datetime
-
-
-class TokenCriado(TokenOut):
-    token: str = Field(description="Aparece só agora: guarde. O banco guarda apenas o hash.")
-
-
-class TokenCriar(BaseModel):
-    nome: Texto(100)
-    escopos: list[str] = Field(min_length=1, max_length=10)
-    dias_validade: int | None = Field(None, ge=1, le=3650, description="Sem valor = não expira")
 
 
 def _out(t: ApiToken) -> dict:

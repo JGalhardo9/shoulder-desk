@@ -65,11 +65,11 @@ Cada agente edita **só** as pastas que são dele. Precisa mexer fora? Peça ao 
 | Pasta / arquivo | Dono |
 |---|---|
 | `backend/app/api/` (rotas), `backend/app/services/` (regras), `backend/app/schemas/` | **backend** |
-| `backend/app/main.py`, `config.py`, `db.py`, `auth_okta.py`, `tempo_real.py`, `codigo_chamado.py`, `demo_ia.py` | **backend** |
+| `backend/app/main.py`, `config.py`, `db.py`, `auth_okta.py`, `tempo_real.py`, `codigo_chamado.py`, `scripts/demo_ia.py` | **backend** |
 | `backend/tests/` (exceto os listados para dados), `backend/pyproject.toml`, `backend/uv.lock` | **backend** |
 | `database/` (scripts SQL 000/001/002 e README) | **dados** |
 | `backend/app/models/` (tabelas SQLAlchemy) | **dados** (decidido: o backend usa os models, mas toda mudança neles passa pelo dados) |
-| `backend/app/seed.py`, `importar_desk.py`, `reorganizar_catalogo.py`, `planos_catalogo.py`, `demo_dw.py` | **dados** |
+| `backend/app/seed.py` (a API o usa ao subir no SQLite), `backend/app/scripts/` (`importar_desk.py`, `reorganizar_catalogo.py`, `planos_catalogo.py`, `demo_dw.py`; scripts de linha de comando, rodam com `uv run python -m app.scripts.<nome>`) | **dados** |
 | `backend/tests/test_modelos_vs_script.py`, `test_seed_e_codigo.py`, `test_importar_desk.py`, `test_reorganizar_catalogo.py` | **dados** |
 | `frontend/` inteiro (`src/api`, `auth`, `components`, `layout`, `pages`, `ui`, configs, `MOVIMENTO.md`) | **frontend** |
 | `e2e/` (a criar na raiz: testes de ponta a ponta pela interface, com Playwright) | **qa** |

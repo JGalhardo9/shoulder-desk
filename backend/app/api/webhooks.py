@@ -2,35 +2,22 @@
 
 import json
 import uuid
-from datetime import datetime
 from typing import Annotated, Literal
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.api.comum import Texto, obter_ou_404, salvar
+from app.api.comum import obter_ou_404, salvar
 from app.api.usuario_atual import AdminAtual, admin_atual
 from app.db import get_db
 from app.models import Webhook, WebhookEntrega
 from app.models.base import agora_utc
 from app.services import webhooks as servico
+from app.schemas.webhooks import EntregaOut, WebhookAlterar, WebhookCriado, WebhookCriar, WebhookOut
 
 router = APIRouter(prefix="/webhooks", tags=["Webhooks"], dependencies=[Depends(admin_atual)])
 DB = Annotated[Session, Depends(get_db)]
-
-
-def _url_valida(url: str) -> str:
-    p = urlsplit(url.strip())
-    if p.scheme not in ("http", "https") or not p.hostname or p.username or p.password:
-        raise ValueError("Informe uma URL http(s) sem usuário e senha.")
-    try:
-        servico.resolver_destino(url.strip())
-    except servico.DestinoProibido as e:
-        raise ValueError(str(e)) from None
-    return url.strip()
 
 
 def _segredo_cifrado() -> tuple[str, str]:
@@ -40,60 +27,6 @@ def _segredo_cifrado() -> tuple[str, str]:
         return segredo, servico.cifrar(segredo)
     except servico.ErroConfiguracao as e:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e)) from None
-
-
-def _eventos_validos(eventos: list[str]) -> list[str]:
-    unicos = list(dict.fromkeys(eventos))
-    desconhecidos = [e for e in unicos if e not in servico.EVENTOS]
-    if desconhecidos:
-        raise ValueError(f"Evento desconhecido: {', '.join(desconhecidos)}.")
-    return unicos
-
-
-class WebhookOut(BaseModel):
-    id: int
-    nome: str
-    url: str
-    eventos: list[str]
-    ativo: bool
-    criado_em: datetime
-
-
-class WebhookCriado(WebhookOut):
-    segredo: str = Field(description="Aparece só agora (e ao trocar o segredo): guarde.")
-
-
-class WebhookCriar(BaseModel):
-    nome: Texto(100)
-    url: Texto(500)
-    eventos: list[str] = Field(min_length=1)
-    ativo: bool = True
-
-    _u = field_validator("url")(lambda v: _url_valida(v))
-    _e = field_validator("eventos")(lambda v: _eventos_validos(v))
-
-
-class WebhookAlterar(BaseModel):
-    nome: Texto(100) | None = None
-    url: Texto(500) | None = None
-    eventos: list[str] | None = Field(None, min_length=1)
-    ativo: bool | None = None
-
-    _u = field_validator("url")(lambda v: v if v is None else _url_valida(v))
-    _e = field_validator("eventos")(lambda v: v if v is None else _eventos_validos(v))
-
-
-class EntregaOut(BaseModel):
-    id: int
-    webhook_id: int
-    evento: str
-    situacao: Literal["PENDENTE", "ENVIADA", "FALHA"]
-    tentativas: int
-    proxima_tentativa_em: datetime | None
-    http_status: int | None
-    erro: str | None
-    criado_em: datetime
-    enviada_em: datetime | None
 
 
 def _out(w: Webhook) -> dict:

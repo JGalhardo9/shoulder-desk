@@ -4,55 +4,24 @@
 - No chamado: operador adiciona e remove tags já cadastradas (fica no histórico do chamado).
 """
 
-import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.comum import Texto, apagar, garantir_unico, obter_ou_404, salvar
+from app.api.comum import apagar, garantir_unico, obter_ou_404, salvar
 from app.api.usuario_atual import AdminAtual, OperadorAtual, operador_atual
 from app.db import get_db
 from app.models import Chamado, ChamadoTag, Tag
 from app.services.chamados import garantir_acesso, registrar_log
+from app.schemas.tags import TagAdicionar, TagAlterar, TagCriar, TagOut
 
 DB = Annotated[Session, Depends(get_db)]
-_COR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 tags = APIRouter(prefix="/tags", tags=["Tags"], dependencies=[Depends(operador_atual)])
 no_chamado = APIRouter(prefix="/chamados/{chamado_id}/tags", tags=["Tags"])
-
-
-class TagOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    nome: str
-    cor: str | None
-    ativo: bool
-
-
-def _cor(v: str | None) -> str | None:
-    if v is not None and not _COR.match(v):
-        raise ValueError("A cor deve ser no formato #RRGGBB.")
-    return v.upper() if v else v
-
-
-class TagCriar(BaseModel):
-    nome: Texto(50)
-    cor: str | None = None
-
-    _c = field_validator("cor")(_cor)
-
-
-class TagAlterar(BaseModel):
-    nome: Texto(50) | None = None
-    cor: str | None = None
-    ativo: bool | None = None
-
-    _c = field_validator("cor")(_cor)
 
 
 @tags.get("", response_model=list[TagOut], summary="Listar tags")
@@ -102,9 +71,6 @@ def remover(id_: int, db: DB, _: AdminAtual):
 # ---------------------------------------------------------------------------
 # Tags de um chamado
 # ---------------------------------------------------------------------------
-
-class TagAdicionar(BaseModel):
-    tag_id: int
 
 
 @no_chamado.get("", response_model=list[TagOut], summary="Tags do chamado")

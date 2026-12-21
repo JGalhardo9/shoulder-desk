@@ -10,20 +10,14 @@ Para cada cadastro:
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, create_model
+from pydantic import create_model
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.comum import Texto, apagar, garantir_unico, obter_ou_404, salvar
 from app.db import get_db
 from app.models import Canal, Catalogo, Categoria, Causa, FormaAtendimento, Terceiro, Tipo, TipoOcorrencia
-
-
-class CadastroOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    nome: str
-    ativo: bool
+from app.schemas.cadastros_simples import CadastroOut
 
 
 # Tabelas só de ligação que saem junto ao apagar (o resto em uso impede)

@@ -1,19 +1,13 @@
 """Funções comuns às rotas."""
 
-from typing import Annotated
 
 from fastapi import HTTPException, status
-from pydantic import StringConstraints
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.base import Base
-
-
-def Texto(maximo: int | None = None, minimo: int = 1):
-    """Tipo de texto obrigatório: tira espaços das pontas e valida o tamanho."""
-    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=minimo, max_length=maximo)]
+from app.schemas.comum import Texto  # noqa: F401  (reexporta: as rotas importam daqui)
 
 
 def obter_ou_404(db: Session, modelo, id_: int, nome: str | None = None):
