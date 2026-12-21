@@ -21,6 +21,7 @@ from app import auditoria
 from app.config import get_settings
 from app.db import get_db
 from app.models import Perfil, Unidade, Usuario
+from app.permissoes import eh_operador, pode_administrar
 from app.services import tokens_api
 
 
@@ -115,10 +116,6 @@ def _cadastrar_na_primeira_entrada(db: Session, quem: Identidade) -> Usuario:
     return usuario
 
 
-def eh_operador(usuario: Usuario) -> bool:
-    return usuario.perfil in (Perfil.OPERADOR, Perfil.ADMINISTRADOR)
-
-
 def operador_atual(usuario: Usuario = Depends(usuario_atual)) -> Usuario:
     if not eh_operador(usuario):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Ação permitida apenas para operadores.")
@@ -126,14 +123,14 @@ def operador_atual(usuario: Usuario = Depends(usuario_atual)) -> Usuario:
 
 
 def admin_atual(usuario: Usuario = Depends(usuario_atual)) -> Usuario:
-    if usuario.perfil != Perfil.ADMINISTRADOR:
+    if not pode_administrar(usuario):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Ação permitida apenas para administradores.")
     return usuario
 
 
 def cadastro_protegido(request: Request, usuario: Usuario = Depends(usuario_atual)) -> Usuario:
     """Cadastros: qualquer usuário identificado lê; só administrador cria ou altera."""
-    if request.method not in ("GET", "HEAD", "OPTIONS") and usuario.perfil != Perfil.ADMINISTRADOR:
+    if request.method not in ("GET", "HEAD", "OPTIONS") and not pode_administrar(usuario):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Só administradores podem alterar cadastros.")
     return usuario
 

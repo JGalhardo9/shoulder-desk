@@ -10,7 +10,8 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.usuario_atual import OperadorAtual, UsuarioAtual, eh_operador
+from app.api.usuario_atual import OperadorAtual, UsuarioAtual
+from app.permissoes import eh_operador, filtro_chamados_visiveis, pode_editar_chamado, pode_ver_interacao
 from app.config import get_settings
 from app.db import get_db
 from app.models import Anexo, Aprovacao, Chamado, Interacao, Status, Tag, Usuario
@@ -68,10 +69,6 @@ def _filtro_aba(aba: Aba, usuario: Usuario):
     }[aba]
 
 
-def _visiveis(usuario: Usuario):
-    return [] if eh_operador(usuario) else [Chamado.solicitante_id == usuario.id]
-
-
 @router.get("", response_model=Pagina, summary="Listar chamados")
 def listar(
     db: DB,
@@ -88,7 +85,7 @@ def listar(
     tamanho: int = Query(30, ge=1, le=100),
 ):
     aba = aba or Aba.EM_ABERTO
-    filtros = _visiveis(usuario) + _filtro_aba(aba, usuario)
+    filtros = filtro_chamados_visiveis(usuario) + _filtro_aba(aba, usuario)
     for coluna, valor in [(Chamado.status_id, status_id), (Chamado.grupo_id, grupo_id),
                           (Chamado.operador_id, operador_id), (Chamado.solicitante_id, solicitante_id),
                           (Chamado.prioridade_id, prioridade_id)]:
@@ -137,11 +134,11 @@ def listar(
 @router.get("/contadores", response_model=Contadores, summary="Totais para os cards e abas")
 def contadores(db: DB, usuario: UsuarioAtual):
     def contar(aba: Aba) -> int:
-        return db.scalar(select(func.count(Chamado.id)).where(*_visiveis(usuario), *_filtro_aba(aba, usuario)))
+        return db.scalar(select(func.count(Chamado.id)).where(*filtro_chamados_visiveis(usuario), *_filtro_aba(aba, usuario)))
 
     por_status = dict(db.execute(
         select(Status.nome, func.count(Chamado.id)).join(Chamado.status)
-        .where(*_visiveis(usuario), Status.situacao.not_in(ENCERRADOS))
+        .where(*filtro_chamados_visiveis(usuario), Status.situacao.not_in(ENCERRADOS))
         .group_by(Status.nome)
     ).all())
     return Contadores(em_aberto=contar(Aba.EM_ABERTO), meus=contar(Aba.MEUS), na_fila=contar(Aba.NA_FILA),
@@ -273,7 +270,7 @@ async def enviar_anexo(
     interacao_id: Annotated[int | None, Form()] = None,
 ):
     chamado = _carregar(db, id_, usuario)
-    if not eh_operador(usuario) and chamado.status.situacao in ENCERRADOS:
+    if not pode_editar_chamado(chamado, usuario):
         raise RegraViolada("Chamado encerrado.")
     if interacao_id is not None:
         inter = db.get(Interacao, interacao_id)
@@ -317,7 +314,7 @@ def baixar_anexo(id_: int, db: DB, usuario: UsuarioAtual):
     if anexo is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Anexo não encontrado.")
     garantir_acesso(anexo.chamado, usuario)
-    if not eh_operador(usuario) and anexo.interacao is not None and not anexo.interacao.publica:
+    if anexo.interacao is not None and not pode_ver_interacao(anexo.interacao, usuario):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Anexo não encontrado.")
     if not Path(anexo.caminho).is_file():
         raise HTTPException(status.HTTP_410_GONE, "O arquivo não está mais disponível no servidor.")

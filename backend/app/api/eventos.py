@@ -7,7 +7,8 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.api.usuario_atual import UsuarioAtual, eh_operador
+from app.api.usuario_atual import UsuarioAtual
+from app.permissoes import eh_operador
 from app.db import get_db
 from app.tempo_real import central
 

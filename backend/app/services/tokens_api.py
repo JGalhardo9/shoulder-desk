@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.models import ApiToken, Perfil, Usuario
 from app.models.base import agora_utc
+from app.permissoes import pode_administrar
 
 PREFIXO = "sdk_"
 _PESO = {Perfil.SOLICITANTE: 0, Perfil.OPERADOR: 1, Perfil.ADMINISTRADOR: 2}
@@ -108,7 +109,7 @@ def usuario_do_token(db: Session, token: str, metodo: str, caminho: str, agora: 
     if t is None or t.revogado_em is not None or (t.expira_em is not None and t.expira_em <= agora):
         raise _recusar(status.HTTP_401_UNAUTHORIZED, "Token de API inválido, expirado ou revogado.")
     usuario = db.get(Usuario, t.usuario_id)
-    if usuario is None or not usuario.ativo or usuario.perfil != Perfil.ADMINISTRADOR:
+    if usuario is None or not usuario.ativo or not pode_administrar(usuario):
         raise _recusar(status.HTTP_401_UNAUTHORIZED, "Token de API inválido, expirado ou revogado.")
     exigido = escopo_exigido(metodo, caminho)
     if exigido is None:

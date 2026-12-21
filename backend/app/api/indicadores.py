@@ -17,6 +17,7 @@ from app.codigo_chamado import BRASILIA
 from app.db import get_db
 from app.models import AutoCategoria, Chamado, Grupo, GrupoOperador, Perfil, Prioridade, Status, Usuario
 from app.models.base import agora_utc
+from app.permissoes import pode_ver_visao_geral
 from app.services.chamados import ENCERRADOS
 
 router = APIRouter(prefix="/indicadores", tags=["Indicadores"])
@@ -106,7 +107,7 @@ def indicadores(db: DB, usuario: OperadorAtual,
     pedir outra equipe dá 403. O administrador (coordenador) também vê a visão geral (`geral=true`),
     só não abre outra equipe sozinha. Sem equipe nenhuma (administrador geral) vê tudo.
     """
-    if geral and usuario.perfil != Perfil.ADMINISTRADOR:
+    if geral and not pode_ver_visao_geral(usuario):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Só a coordenação vê a visão geral.")
     ids = [] if geral else _equipes_permitidas(usuario, grupo_ids)
     equipe = [Chamado.grupo_id.in_(ids)] if ids else []
