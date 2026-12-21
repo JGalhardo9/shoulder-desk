@@ -39,61 +39,65 @@ const DASHBOARD: ItemMenu = { rotulo: "Dashboard", caminho: "/dashboard", icone:
 /** Tokens de API pessoais: todo perfil tem os seus. */
 const TOKENS: ItemMenu = { rotulo: "Tokens de API", caminho: "/tokens", icone: IconKey };
 
-export const MENU_OPERADOR: ItemMenu[] = [
-  { rotulo: "Início", caminho: "/", icone: IconHome },
-  {
-    rotulo: "Chamados",
-    icone: IconTicket,
-    filhos: [
-      { rotulo: "Lista de chamados", caminho: "/chamados", icone: IconList },
-      { rotulo: "Minhas frases prontas", caminho: "/frases-prontas", icone: IconMessage2 },
-      { rotulo: "Agenda", caminho: "/agenda", icone: IconCalendarEvent },
-    ],
-  },
-  APROVACOES,
-  {
-    rotulo: "Cadastros",
-    icone: IconFolders,
-    filhos: [
-      ...Object.entries(CADASTROS_SIMPLES).map(([recurso, c]) => ({
-        rotulo: c.titulo,
-        caminho: `/cadastros/${recurso}`,
-      })),
-      // telas com campos próprios
-      { rotulo: "Setores", caminho: "/cadastros/setores" },
-      { rotulo: "Grupos (áreas)", caminho: "/cadastros/grupos" },
-      { rotulo: "Sub-categorias", caminho: "/cadastros/sub-categorias" },
-      { rotulo: "Status", caminho: "/cadastros/status" },
-      { rotulo: "Unidades", caminho: "/cadastros/unidades" },
-      { rotulo: "Auto-categorias", caminho: "/cadastros/auto-categorias" },
-      { rotulo: "Campos extras", caminho: "/cadastros/campos-extras" },
-      { rotulo: "SLA (prazos e expediente)", caminho: "/cadastros/sla" },
-      { rotulo: "Tags", caminho: "/cadastros/tags" },
-    ].sort((a, b) => a.rotulo.localeCompare(b.rotulo, "pt-BR")),
-  },
-  DASHBOARD,
-  TOKENS,
-];
+const INICIO: ItemMenu = { rotulo: "Início", caminho: "/", icone: IconHome };
+
+const CHAMADOS: ItemMenu = {
+  rotulo: "Chamados",
+  icone: IconTicket,
+  filhos: [
+    { rotulo: "Lista de chamados", caminho: "/chamados", icone: IconList },
+    { rotulo: "Agenda", caminho: "/agenda", icone: IconCalendarEvent },
+    { rotulo: "Minhas frases prontas", caminho: "/frases-prontas", icone: IconMessage2 },
+  ],
+};
+
+const CADASTROS: ItemMenu = {
+  rotulo: "Cadastros",
+  icone: IconFolders,
+  filhos: [
+    ...Object.entries(CADASTROS_SIMPLES).map(([recurso, c]) => ({
+      rotulo: c.titulo,
+      caminho: `/cadastros/${recurso}`,
+    })),
+    // telas com campos próprios
+    { rotulo: "Setores", caminho: "/cadastros/setores" },
+    { rotulo: "Grupos (áreas)", caminho: "/cadastros/grupos" },
+    { rotulo: "Sub-categorias", caminho: "/cadastros/sub-categorias" },
+    { rotulo: "Status", caminho: "/cadastros/status" },
+    { rotulo: "Unidades", caminho: "/cadastros/unidades" },
+    { rotulo: "Auto-categorias", caminho: "/cadastros/auto-categorias" },
+    { rotulo: "Campos extras", caminho: "/cadastros/campos-extras" },
+    { rotulo: "SLA (prazos e expediente)", caminho: "/cadastros/sla" },
+    { rotulo: "Tags", caminho: "/cadastros/tags" },
+  ].sort((a, b) => a.rotulo.localeCompare(b.rotulo, "pt-BR")),
+};
 
 /** Só o administrador vê (e altera) os acessos e as telas de administração. */
+const ADMINISTRACAO: ItemMenu = {
+  rotulo: "Administração",
+  icone: IconSettings,
+  filhos: [
+    { rotulo: "Acessos", caminho: "/acessos", icone: IconShieldLock },
+    { rotulo: "Auditoria", caminho: "/admin/auditoria", icone: IconHistory },
+    { rotulo: "Tarefas agendadas", caminho: "/admin/tarefas-agendadas", icone: IconAlarm },
+    { rotulo: "Webhooks", caminho: "/admin/webhooks", icone: IconWebhook },
+  ],
+};
+
+export const MENU_OPERADOR: ItemMenu[] = [INICIO, DASHBOARD, CHAMADOS, APROVACOES, CADASTROS, TOKENS];
+
 export const MENU_ADMIN: ItemMenu[] = [
-  ...MENU_OPERADOR.filter((i) => i !== DASHBOARD && i !== TOKENS),
-  { rotulo: "Acessos", caminho: "/acessos", icone: IconShieldLock },
-  {
-    rotulo: "Administração",
-    icone: IconSettings,
-    filhos: [
-      { rotulo: "Tarefas agendadas", caminho: "/admin/tarefas-agendadas", icone: IconAlarm },
-      { rotulo: "Webhooks", caminho: "/admin/webhooks", icone: IconWebhook },
-      { rotulo: "Auditoria", caminho: "/admin/auditoria", icone: IconHistory },
-    ],
-  },
+  INICIO,
   DASHBOARD,
+  CHAMADOS,
+  APROVACOES,
+  CADASTROS,
+  ADMINISTRACAO,
   TOKENS,
 ];
 
 export const MENU_SOLICITANTE: ItemMenu[] = [
-  { rotulo: "Início", caminho: "/", icone: IconHome },
+  INICIO,
   { rotulo: "Meus chamados", caminho: "/chamados", icone: IconList },
   APROVACOES,
   TOKENS,
