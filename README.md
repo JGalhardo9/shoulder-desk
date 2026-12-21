@@ -36,6 +36,17 @@ uv run uvicorn app.main:app --reload --port 8010
 - `GET /health` — API no ar
 - `GET /health/db` — testa a conexão com o banco
 
+### Webhooks de saída: chave dos segredos
+
+Os segredos dos webhooks ficam cifrados no banco. Defina `WEBHOOK_CHAVE_SEGREDO` (ambiente ou `backend/.env`);
+sem ela o cadastro de webhook responde 503. Gere uma chave com:
+
+```powershell
+uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+A URL do webhook não pode apontar para endereço interno (loopback, redes privadas, metadata 169.254.x).
+
 ### Usuário (provisório, até o login da parte 11)
 
 As rotas de chamados exigem o cabeçalho `X-Usuario-Id`. No modo sem banco:

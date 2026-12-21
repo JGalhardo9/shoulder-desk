@@ -132,6 +132,7 @@ def executar(db: Session, tarefa_id: int, agora: datetime | None = None, *, so_s
                 ultimo_erro = f"Chamado {chamado.codigo}: {getattr(erro, 'detail', None) or erro}"[:500]
                 log.warning("Tarefa %s falhou no chamado %s: %s", t.id, chamado.id, erro)
     finally:
+        db.rollback()  # sessão quebrada (PendingRollbackError) não pode deixar a reserva presa por 15 min
         t = db.get(TarefaAgendada, tarefa_id)
         t.ultima_execucao_em = agora
         t.ultima_quantidade = resultado.tratados

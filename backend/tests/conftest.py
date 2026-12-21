@@ -8,6 +8,22 @@ from app.main import app
 from app.models import Base
 
 
+CHAVE_TESTE_WEBHOOK = "Y2hhdmUtZml4YS1zb21lbnRlLXBhcmEtdGVzdGVzISE="  # chave Fernet fixa, só para testes
+
+
+@pytest.fixture(autouse=True)
+def _ambiente_de_teste(monkeypatch):
+    """Chave de cifra dos webhooks fixa e DNS falso (os testes não saem para a rede): tudo resolve para IP público."""
+    from app.config import get_settings
+    from app.services import webhooks
+
+    monkeypatch.setenv("WEBHOOK_CHAVE_SEGREDO", CHAVE_TESTE_WEBHOOK)
+    get_settings.cache_clear()
+    monkeypatch.setattr(webhooks, "_resolver", lambda host, porta: ["93.184.216.34"])
+    yield
+    get_settings.cache_clear()
+
+
 @pytest.fixture
 def engine():
     """SQLite em memória, novo a cada teste."""

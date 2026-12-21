@@ -566,12 +566,17 @@ CREATE TABLE desk.Webhook (
     Id            int IDENTITY    CONSTRAINT PK_Webhook PRIMARY KEY,
     Nome          nvarchar(100)   NOT NULL,
     Url           varchar(500)    NOT NULL,
-    Segredo       varchar(100)    NOT NULL,   -- chave da assinatura
+    Segredo       varchar(300)    NOT NULL,   -- chave da assinatura, cifrada pela API (Fernet)
     Eventos       varchar(500)    NOT NULL,   -- separados por vírgula: chamado.criado, chamado.status...
     Ativo         bit             NOT NULL CONSTRAINT DF_Webhook_Ativo DEFAULT 1,
     CriadoPorId   int             NOT NULL CONSTRAINT FK_Webhook_CriadoPor REFERENCES desk.Usuario(Id),
     CriadoEm      datetime2(0)    NOT NULL CONSTRAINT DF_Webhook_CriadoEm DEFAULT SYSUTCDATETIME()
 );
+GO
+
+-- Bancos criados antes de o segredo ser cifrado: o texto cifrado é maior que 100 caracteres
+IF COL_LENGTH(N'desk.Webhook', N'Segredo') < 300
+    ALTER TABLE desk.Webhook ALTER COLUMN Segredo varchar(300) NOT NULL;
 GO
 
 /* Fila e registro dos envios (tentativas e falhas) */
