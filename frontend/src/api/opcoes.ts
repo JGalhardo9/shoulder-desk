@@ -5,7 +5,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
-import type { Cadastro, FrasePronta, ItemCatalogo, ItemMatriz, PrioridadeRef, StatusCadastro, SubCategoria, Usuario } from "@/api/tipos";
+import type { Cadastro, Tag, FrasePronta, ItemCatalogo, ItemMatriz, PrioridadeRef, StatusCadastro, SubCategoria, Usuario } from "@/api/tipos";
 
 const CINCO_MIN = 5 * 60_000;
 
@@ -38,3 +38,6 @@ export function useOperadores(ativo = true) {
   const consulta = useLista<Usuario>("/usuarios", {}, ativo);
   return { ...consulta, data: consulta.data?.filter((u) => u.perfil !== "S") };
 }
+
+/** Tags ativas (aplicar no chamado e filtrar a lista). Só operadores. */
+export const useTags = (ativo = true) => useLista<Tag>("/tags", { ativo: true }, ativo);

@@ -15,13 +15,14 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { api } from "@/api/client";
-import { useCadastroAtivo, usePrioridades, useStatus } from "@/api/opcoes";
-import type { Aba, ChamadoItem, Contadores, PaginaChamados } from "@/api/tipos";
+import { useCadastroAtivo, usePrioridades, useStatus, useTags } from "@/api/opcoes";
+import type { Aba, ChamadoItem, Contadores, FiltrosLista, PaginaChamados, VisaoSalva } from "@/api/tipos";
 import { useUsuario } from "@/auth/UsuarioContexto";
 import { Bloco, Cartao, ErroCarregar, Pagina } from "@/components/Pagina";
 import { CriarChamado } from "@/pages/chamados/NovoChamado";
 import { SeloSla } from "@/pages/chamados/sla";
-import { Codigo, SeloPrioridade, SeloStatus } from "@/pages/chamados/visual";
+import { normalizar, useVisoes, VisoesSalvas } from "@/pages/chamados/VisoesSalvas";
+import { Codigo, SeloPrioridade, SeloStatus, SeloTag } from "@/pages/chamados/visual";
 import { Abas } from "@/ui/Abas";
 import { BotaoIcone } from "@/ui/Botao";
 import { Campo } from "@/ui/Campo";
@@ -32,6 +33,10 @@ import { DURACAO, EASE_ENTRADA, EASE_SAIDA, MOLA_VIVA } from "@/ui/movimento";
 import { Selecao } from "@/ui/Selecao";
 
 const TAMANHO = 30;
+
+/** Filtros numéricos que ficam no endereço (operador/solicitante só chegam por visão salva). */
+const FILTROS_ID = ["status_id", "grupo_id", "prioridade_id", "operador_id", "solicitante_id"] as const;
+const TODAS_ABAS: Aba[] = ["em_aberto", "meus", "na_fila", "nao_categorizados", "encerrados", "todos"];
 
 const ABAS_OPERADOR: {
   valor: Aba;
@@ -139,6 +144,13 @@ function Linha({
         >
           {c.assunto}
         </Link>
+        {c.tags.length > 0 && (
+          <span className="mt-1.5 flex flex-wrap gap-1">
+            {c.tags.map((t) => (
+              <SeloTag key={t.id} tag={t} />
+            ))}
+          </span>
+        )}
         <span className="mt-1 block truncate text-xs text-suave">
           {c.solicitante.nome}
           {c.unidade && (
@@ -228,15 +240,52 @@ export function ListaChamados() {
   const abas = ehOperador ? ABAS_OPERADOR : ABAS_SOLICITANTE;
   const abaUrl = params.get("aba") as Aba | null;
   const abaPadrao = abas[0].valor; // a primeira aba abre sem ?aba= na URL
-  const aba: Aba = abas.some((a) => a.valor === abaUrl) ? abaUrl! : abaPadrao;
+  // além das abas da tela, o operador aceita as que vêm de uma visão salva (ex.: "na fila")
+  const abasValidas = ehOperador ? TODAS_ABAS : abas.map((a) => a.valor);
+  const aba: Aba = abaUrl && abasValidas.includes(abaUrl) ? abaUrl : abaPadrao;
   const pagina = Math.max(1, Number(params.get("pagina")) || 1);
   const filtros = {
     status_id: params.get("status_id") ?? "",
     grupo_id: params.get("grupo_id") ?? "",
     prioridade_id: params.get("prioridade_id") ?? "",
+    operador_id: params.get("operador_id") ?? "",
+    solicitante_id: params.get("solicitante_id") ?? "",
   };
-  const [busca, setBusca] = useState(params.get("busca") ?? "");
+  const tagsFiltro = ehOperador
+    ? (params.get("tags") ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0)
+    : [];
+  const buscaUrl = params.get("busca") ?? "";
+  const [busca, setBusca] = useState(buscaUrl);
   const buscaAtrasada = useValorAtrasado(busca, 300);
+
+  // filtros da tela no formato da API (o que uma visão salva guarda)
+  const filtrosAtuais: FiltrosLista = { aba };
+  for (const k of FILTROS_ID) if (filtros[k]) filtrosAtuais[k] = Number(filtros[k]);
+  if (tagsFiltro.length) filtrosAtuais.tag_id = tagsFiltro;
+  if (buscaUrl.trim()) filtrosAtuais.busca = buscaUrl.trim();
+
+  // visão aberta: se os filtros da tela ainda são os dela, a lista vem por ?visao=<id>
+  const visaoId = Number(params.get("visao")) || null;
+  const visoes = useVisoes();
+  const visao = visoes.data?.find((v) => v.id === visaoId) ?? null;
+  const usarVisao = visao !== null && normalizar(visao.filtros) === normalizar(filtrosAtuais);
+
+  /** Abre uma visão: os filtros dela vão para a tela e o endereço. null = sai da visão. */
+  function abrirVisao(v: VisaoSalva | null) {
+    if (!v) {
+      definir({ visao: null }, false);
+      return;
+    }
+    const f = v.filtros;
+    const p = new URLSearchParams({ visao: String(v.id) });
+    const abaVisao = f.aba ?? "em_aberto";
+    if (abaVisao !== abaPadrao) p.set("aba", abaVisao);
+    for (const k of FILTROS_ID) if (f[k]) p.set(k, String(f[k]));
+    if (f.tag_id?.length) p.set("tags", f.tag_id.join(","));
+    if (f.busca) p.set("busca", f.busca);
+    setBusca(f.busca ?? "");
+    setParams(p, { replace: true });
+  }
 
   /** Muda parâmetros da URL (filtros ficam no endereço: dá para compartilhar o link). */
   function definir(novos: Record<string, string | null>, voltarPagina1 = true) {
@@ -250,8 +299,7 @@ export function ListaChamados() {
   }
 
   useEffect(() => {
-    if ((params.get("busca") ?? "") !== buscaAtrasada)
-      definir({ busca: buscaAtrasada || null });
+    if (buscaUrl !== buscaAtrasada) definir({ busca: buscaAtrasada || null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buscaAtrasada]);
 
@@ -277,16 +325,19 @@ export function ListaChamados() {
     refetchInterval: 30_000,
   });
   const lista = useQuery({
-    queryKey: ["chamados", "lista", aba, pagina, filtros, buscaAtrasada],
+    queryKey: ["chamados", "lista", usarVisao ? { visao: visaoId } : filtrosAtuais, pagina],
     queryFn: () =>
       api<PaginaChamados>("/chamados", {
-        params: {
-          aba,
-          pagina,
-          tamanho: TAMANHO,
-          busca: buscaAtrasada,
-          ...filtros,
-        },
+        params: usarVisao
+          ? { visao: visaoId, pagina, tamanho: TAMANHO }
+          : {
+              aba,
+              pagina,
+              tamanho: TAMANHO,
+              busca: buscaUrl,
+              ...filtros,
+              tag_id: tagsFiltro,
+            },
       }),
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
@@ -295,10 +346,14 @@ export function ListaChamados() {
   const status = useStatus();
   const grupos = useCadastroAtivo("grupos", ehOperador);
   const prioridades = usePrioridades();
+  const tags = useTags(ehOperador);
+  const nomeTag = new Map((tags.data ?? []).map((t) => [t.id, t]));
 
   const temFiltro = Boolean(
-    filtros.status_id || filtros.grupo_id || filtros.prioridade_id || busca,
+    FILTROS_ID.some((k) => filtros[k]) || tagsFiltro.length || busca,
   );
+  const definirTags = (lista: number[]) =>
+    definir({ tags: lista.length ? lista.join(",") : null });
   const dados = lista.data;
   const ultimaPagina = dados
     ? Math.max(1, Math.ceil(dados.total / TAMANHO))
@@ -311,6 +366,13 @@ export function ListaChamados() {
         ehOperador
           ? "Clique num chamado para atender. Os filtros ficam no endereço da página."
           : "Acompanhe seus pedidos e responda ao atendimento."
+      }
+      acoes={
+        <VisoesSalvas
+          visaoId={visaoId}
+          filtrosAtuais={filtrosAtuais}
+          aoAbrir={abrirVisao}
+        />
       }
     >
       <Bloco>
@@ -377,6 +439,21 @@ export function ListaChamados() {
             rotulo: p.nome,
           }))}
         />
+        {ehOperador && (tags.data?.length ?? 0) > 0 && (
+          <Selecao
+            aria-label="Filtrar por tag"
+            className="w-40"
+            vazio={tagsFiltro.length ? "+ Outra tag" : "Qualquer tag"}
+            value=""
+            onChange={(e) => {
+              const id = Number(e.currentTarget.value);
+              if (id) definirTags([...tagsFiltro, id]);
+            }}
+            opcoes={(tags.data ?? [])
+              .filter((t) => !tagsFiltro.includes(t.id))
+              .map((t) => ({ valor: t.id, rotulo: t.nome }))}
+          />
+        )}
         {ehOperador && (
           <Selecao
             aria-label="Filtrar por grupo"
@@ -404,6 +481,9 @@ export function ListaChamados() {
                   status_id: null,
                   grupo_id: null,
                   prioridade_id: null,
+                  operador_id: null,
+                  solicitante_id: null,
+                  tags: null,
                   busca: null,
                 });
               }}
@@ -443,6 +523,27 @@ export function ListaChamados() {
         </div>
       </Bloco>
 
+      {tagsFiltro.length > 0 && (
+        <Bloco className="-mt-3 flex flex-wrap items-center gap-1.5 text-xs text-suave">
+          <span>Com as tags:</span>
+          {tagsFiltro.map((id) => {
+            const t = nomeTag.get(id) ?? { id, nome: `#${id}`, cor: null };
+            return (
+              <SeloTag key={id} tag={t} className="py-1 pr-0.5 text-xs text-texto">
+                <button
+                  type="button"
+                  aria-label={`Tirar a tag ${t.nome} do filtro`}
+                  onClick={() => definirTags(tagsFiltro.filter((x) => x !== id))}
+                  className="rounded p-0.5 text-suave hover:bg-superficie hover:text-texto"
+                >
+                  <IconX size={12} />
+                </button>
+              </SeloTag>
+            );
+          })}
+        </Bloco>
+      )}
+
       <Bloco>
         {lista.error ? (
           <ErroCarregar erro={lista.error} />
@@ -470,7 +571,7 @@ export function ListaChamados() {
                   )}
                 </motion.span>
                 <p className="font-medium">
-                  {temFiltro
+                  {temFiltro || usarVisao
                     ? "Nenhum chamado com esses filtros"
                     : MENSAGEM_VAZIA[aba]}
                 </p>

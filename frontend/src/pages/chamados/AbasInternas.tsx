@@ -1,7 +1,9 @@
 import {
   IconChecklist,
   IconArrowsExchange,
+  IconAlarm,
   IconAt,
+  IconClockExclamation,
   IconCalendarEvent,
   IconCloudUpload,
   IconHandGrab,
@@ -10,6 +12,7 @@ import {
   IconPlus,
   IconRefresh,
   IconTag,
+  IconTagOff,
   IconTransfer,
   type Icon,
 } from "@tabler/icons-react";
@@ -317,6 +320,10 @@ const ACOES: Record<string, { rotulo: string; icone: Icon }> = {
     rotulo: "cancelou o pedido de aprovação",
     icone: IconChecklist,
   },
+  TAG_ADICIONADA: { rotulo: "aplicou a tag", icone: IconTag },
+  TAG_REMOVIDA: { rotulo: "tirou a tag", icone: IconTagOff },
+  TAREFA: { rotulo: "rodou a tarefa agendada", icone: IconAlarm },
+  SLA_VIOLADO: { rotulo: "registrou o SLA vencido", icone: IconClockExclamation },
 };
 
 function resumoDetalhe(log: LogChamado): string | null {
@@ -326,6 +333,10 @@ function resumoDetalhe(log: LogChamado): string | null {
     if (log.acao === "STATUS") return `${d.de} → ${d.para}`;
     if (log.acao === "ANEXO") return `${d.arquivo}`;
     if (log.acao === "CRIADO") return `${d.codigo ?? ""} via ${d.canal ?? "—"}`;
+    if (log.acao === "TAG_ADICIONADA" || log.acao === "TAG_REMOVIDA")
+      return `${d.tag ?? `tag #${d.tag_id}`}`;
+    if (log.acao === "TAREFA")
+      return `${d.tarefa ?? ""} (${d.tipo === "FECHAR" ? "fechar" : "lembrete"})`;
     // demais: chave: valor, compacto
     return Object.entries(d)
       .map(

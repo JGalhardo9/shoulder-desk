@@ -64,15 +64,15 @@ export function NaoEncontrado() {
   );
 }
 
-export function SemPermissao() {
+export function SemPermissao({ para = "operadores" }: { para?: "operadores" | "administradores" }) {
   return (
     <Pagina titulo="Sem permissão">
       <Aviso
         icone={IconLock}
         cor="bg-rose-500/12 text-rose-500"
-        titulo="Esta tela é só para operadores"
+        titulo={`Esta tela é só para ${para}`}
         texto="Seu perfil não tem acesso a esta área."
-        acao={<BotaoLink to="/chamados" tamanho="sm">Ir para meus chamados</BotaoLink>}
+        acao={<BotaoLink to="/chamados" tamanho="sm">{para === "operadores" ? "Ir para meus chamados" : "Ir para os chamados"}</BotaoLink>}
       />
     </Pagina>
   );
