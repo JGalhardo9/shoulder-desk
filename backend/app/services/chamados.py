@@ -30,7 +30,6 @@ from app.models import (
     Interacao,
     MatrizPrioridade,
     Nivel,
-    Perfil,
     SituacaoStatus,
     Status,
     SubCategoria,
@@ -41,6 +40,7 @@ from app.models import (
     Usuario,
 )
 from app.models.base import agora_utc
+from app.permissoes import eh_operador, pode_ver_chamado
 from app.services import notificacoes
 from app.services import sla as sla_servico
 from app.schemas.chamados import (
@@ -65,10 +65,6 @@ class RegraViolada(HTTPException):
 # ---------------------------------------------------------------------------
 # Auxiliares
 # ---------------------------------------------------------------------------
-
-def _eh_operador(u: Usuario) -> bool:
-    return u.perfil in (Perfil.OPERADOR, Perfil.ADMINISTRADOR)
-
 
 def _buscar(db: Session, modelo, id_: int | None, nome: str, exigir_ativo: bool = True):
     """Carrega um cadastro referenciado no corpo da requisição (422 se não existir/inativo)."""
@@ -115,15 +111,14 @@ def registrar_log(db: Session, chamado: Chamado, usuario: Usuario | None, acao: 
 def garantir_acesso(chamado: Chamado | None, usuario: Usuario) -> Chamado:
     """Solicitante só enxerga os próprios chamados (para ele, o dos outros "não existe").
     Quem foi chamado para aprovar também enxerga (a parte pública)."""
-    if chamado is None or (not _eh_operador(usuario) and chamado.solicitante_id != usuario.id
-                           and not any(a.aprovador_id == usuario.id for a in chamado.aprovacoes)):
+    if chamado is None or not pode_ver_chamado(chamado, usuario):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Chamado não encontrado.")
     return chamado
 
 
 def _validar_operador(db: Session, operador_id: int, grupo_id: int | None) -> Usuario:
     op = _buscar(db, Usuario, operador_id, "Operador")
-    if not _eh_operador(op):
+    if not eh_operador(op):
         raise RegraViolada(f"'{op.nome}' não é operador.")
     if grupo_id is not None:
         membro = db.scalar(select(exists().where(GrupoOperador.grupo_id == grupo_id,
@@ -198,7 +193,7 @@ def respostas_campos_extras(chamado: Chamado) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 def abrir_chamado(db: Session, dados: ChamadoCriar, usuario: Usuario) -> Chamado:
-    operador = _eh_operador(usuario)
+    operador = eh_operador(usuario)
 
     # quem pede
     if operador and dados.solicitante_id is not None:
@@ -284,7 +279,7 @@ def abrir_chamado(db: Session, dados: ChamadoCriar, usuario: Usuario) -> Chamado
 def registrar_interacao(db: Session, chamado: Chamado, dados: InteracaoCriar, usuario: Usuario,
                         confirmar: bool = True) -> Interacao:
     """``confirmar=False`` deixa a gravação (commit) para quem chama, para juntar com outras escritas."""
-    operador = _eh_operador(usuario)
+    operador = eh_operador(usuario)
     encerrado = chamado.status.situacao in ENCERRADOS
     acoes_de_operador = [dados.status_id, dados.causa_id, dados.transferir_grupo_id, dados.transferir_operador_id,
                          dados.forma_atendimento_id, dados.minutos_gastos, dados.terceiro_id,
@@ -469,7 +464,7 @@ def comentar(db: Session, chamado: Chamado, dados: ComentarioCriar, usuario: Usu
     mencionados = []
     for uid in dict.fromkeys(dados.mencionar_ids):  # sem repetir
         u = _buscar(db, Usuario, uid, "Usuário mencionado")
-        if not _eh_operador(u):
+        if not eh_operador(u):
             raise RegraViolada(f"Só operadores podem ser mencionados ('{u.nome}' não é).")
         mencionados.append(u)
     comentario = Comentario(chamado=chamado, autor=usuario, texto=dados.texto, mencionados=mencionados)

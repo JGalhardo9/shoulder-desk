@@ -19,7 +19,7 @@ from app.models.base import agora_utc
 from app.schemas.chamados import AprovacaoCancelar, AprovacaoDecidir, AprovacaoPedir
 from app.services import notificacoes
 from app.services import sla as sla_servico
-from app.services.chamados import ENCERRADOS, RegraViolada, _eh_operador, registrar_log, status_inicial
+from app.services.chamados import ENCERRADOS, RegraViolada, registrar_log, status_inicial
 
 STATUS_AGUARDANDO = "Aguardando Aprovação"
 STATUS_APOS = "Andamento"
@@ -213,8 +213,3 @@ def cancelar(db: Session, chamado: Chamado, dados: AprovacaoCancelar, usuario: U
     chamado.atualizado_em = agora_utc()
     db.commit()
     return interacao
-
-
-def pode_ver(chamado: Chamado, usuario: Usuario) -> bool:
-    """Aprovador (atual ou de um pedido antigo) enxerga o chamado mesmo sem ser operador."""
-    return _eh_operador(usuario) or any(a.aprovador_id == usuario.id for a in chamado.aprovacoes)
