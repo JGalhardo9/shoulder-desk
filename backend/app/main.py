@@ -20,7 +20,7 @@ from app.api import api_router
 from app.config import get_settings
 from app.db import SessionLocal, engine, get_db
 from app.models import Base
-from app.services import sla as sla_servico, tarefas as tarefas_servico
+from app.services import sla as sla_servico, tarefas as tarefas_servico, webhooks as webhooks_servico
 
 log = logging.getLogger("shoulderdesk")
 
@@ -42,6 +42,20 @@ async def _verificar_sla_periodicamente(intervalo: int = 60) -> None:
         await asyncio.sleep(intervalo)
 
 
+async def _entregar_webhooks_periodicamente(intervalo: int = 10) -> None:
+    """A cada 10 segundos envia os webhooks da fila (e tenta de novo os que falharam)."""
+    def rodar() -> None:
+        with SessionLocal() as db:
+            webhooks_servico.entregar_pendentes(db)
+
+    while True:
+        try:
+            await asyncio.to_thread(rodar)
+        except Exception:
+            log.exception("Falha ao entregar webhooks")
+        await asyncio.sleep(intervalo)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     # Modo sem banco: cria as tabelas no SQLite e carrega os cadastros iniciais.
@@ -53,9 +67,11 @@ async def lifespan(_: FastAPI):
                 # bancos criados antes das partes novas
                 if seed.garantir_sla(db) | seed.garantir_setores(db) | seed.garantir_icones_grupos(db):
                     db.commit()
-    tarefa = asyncio.create_task(_verificar_sla_periodicamente())
+    tarefas = [asyncio.create_task(_verificar_sla_periodicamente()),
+               asyncio.create_task(_entregar_webhooks_periodicamente())]
     yield
-    tarefa.cancel()
+    for t in tarefas:
+        t.cancel()
 
 
 app = FastAPI(title="ShoulderDesk API", version="0.1.0", lifespan=lifespan)

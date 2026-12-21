@@ -85,5 +85,8 @@ Observações:
 - **Nunca** ler, exibir ou commitar arquivos `.env` (só `.env.example`). Segredos (Okta, banco, chave da Anthropic) ficam fora do código.
 - **Nunca** usar dados reais em testes: usuários, lojas e chamados fictícios (`@exemplo.com`), banco SQLite em memória.
   Não conectar testes ao SQL Server da empresa nem ao Desk.
+- **Webhooks:** o segredo é cifrado (Fernet) com a chave da variável de ambiente `WEBHOOK_CHAVE_SEGREDO`; sem ela o cadastro
+  falha com 503 (nunca grava em texto puro). Nos testes, `conftest.py` define uma chave fixa de teste. A URL é conferida
+  contra SSRF (cadastro e envio). Token de API `sdk_` não aciona a IA (rota `sugestao-ia` fora do alcance dos tokens).
 - O modo `X-Usuario-Id` é só para desenvolvimento; não pode ir para produção.
 - Rode `uv run pytest` (backend) e `npx tsc --noEmit` (frontend) antes de pedir commit; não entregue com teste quebrado.

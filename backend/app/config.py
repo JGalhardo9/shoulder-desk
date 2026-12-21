@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     # Tabelas liberadas por banco (ex.: {"dw": ["etl.Execucao", "bi.ControleCarga"]}). Sem lista = todas que o login vê.
     ia_tabelas: dict[str, list[str]] = {}
 
+    # Chave (Fernet) que cifra os segredos dos webhooks no banco. Sem ela não se cadastra webhook.
+    # Gere com: uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    webhook_chave_segredo: str = ""
+
     @property
     def usa_okta(self) -> bool:
         return self.auth_modo == "okta"
