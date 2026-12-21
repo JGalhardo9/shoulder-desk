@@ -16,12 +16,11 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { api } from "@/api/client";
 import { useCadastroAtivo, usePrioridades, useStatus, useTags } from "@/api/opcoes";
-import type { Aba, ChamadoItem, Contadores, FiltrosLista, PaginaChamados, VisaoSalva } from "@/api/tipos";
+import type { Aba, ChamadoItem, Contadores, PaginaChamados } from "@/api/tipos";
 import { useUsuario } from "@/auth/UsuarioContexto";
 import { Bloco, Cartao, ErroCarregar, Pagina } from "@/components/Pagina";
 import { CriarChamado } from "@/pages/chamados/NovoChamado";
 import { SeloSla } from "@/pages/chamados/sla";
-import { normalizar, useVisoes, VisoesSalvas } from "@/pages/chamados/VisoesSalvas";
 import { Codigo, SeloPrioridade, SeloStatus, SeloTag } from "@/pages/chamados/visual";
 import { Abas } from "@/ui/Abas";
 import { BotaoIcone } from "@/ui/Botao";
@@ -34,7 +33,7 @@ import { Selecao } from "@/ui/Selecao";
 
 const TAMANHO = 30;
 
-/** Filtros numéricos que ficam no endereço (operador/solicitante só chegam por visão salva). */
+/** Filtros numéricos que ficam no endereço (operador/solicitante só chegam por link). */
 const FILTROS_ID = ["status_id", "grupo_id", "prioridade_id", "operador_id", "solicitante_id"] as const;
 const TODAS_ABAS: Aba[] = ["em_aberto", "meus", "na_fila", "nao_categorizados", "encerrados", "todos"];
 
@@ -240,7 +239,7 @@ export function ListaChamados() {
   const abas = ehOperador ? ABAS_OPERADOR : ABAS_SOLICITANTE;
   const abaUrl = params.get("aba") as Aba | null;
   const abaPadrao = abas[0].valor; // a primeira aba abre sem ?aba= na URL
-  // além das abas da tela, o operador aceita as que vêm de uma visão salva (ex.: "na fila")
+  // além das abas da tela, o operador aceita as que vêm por link (ex.: "na fila")
   const abasValidas = ehOperador ? TODAS_ABAS : abas.map((a) => a.valor);
   const aba: Aba = abaUrl && abasValidas.includes(abaUrl) ? abaUrl : abaPadrao;
   const pagina = Math.max(1, Number(params.get("pagina")) || 1);
@@ -257,35 +256,6 @@ export function ListaChamados() {
   const buscaUrl = params.get("busca") ?? "";
   const [busca, setBusca] = useState(buscaUrl);
   const buscaAtrasada = useValorAtrasado(busca, 300);
-
-  // filtros da tela no formato da API (o que uma visão salva guarda)
-  const filtrosAtuais: FiltrosLista = { aba };
-  for (const k of FILTROS_ID) if (filtros[k]) filtrosAtuais[k] = Number(filtros[k]);
-  if (tagsFiltro.length) filtrosAtuais.tag_id = tagsFiltro;
-  if (buscaUrl.trim()) filtrosAtuais.busca = buscaUrl.trim();
-
-  // visão aberta: se os filtros da tela ainda são os dela, a lista vem por ?visao=<id>
-  const visaoId = Number(params.get("visao")) || null;
-  const visoes = useVisoes();
-  const visao = visoes.data?.find((v) => v.id === visaoId) ?? null;
-  const usarVisao = visao !== null && normalizar(visao.filtros) === normalizar(filtrosAtuais);
-
-  /** Abre uma visão: os filtros dela vão para a tela e o endereço. null = sai da visão. */
-  function abrirVisao(v: VisaoSalva | null) {
-    if (!v) {
-      definir({ visao: null }, false);
-      return;
-    }
-    const f = v.filtros;
-    const p = new URLSearchParams({ visao: String(v.id) });
-    const abaVisao = f.aba ?? "em_aberto";
-    if (abaVisao !== abaPadrao) p.set("aba", abaVisao);
-    for (const k of FILTROS_ID) if (f[k]) p.set(k, String(f[k]));
-    if (f.tag_id?.length) p.set("tags", f.tag_id.join(","));
-    if (f.busca) p.set("busca", f.busca);
-    setBusca(f.busca ?? "");
-    setParams(p, { replace: true });
-  }
 
   /** Muda parâmetros da URL (filtros ficam no endereço: dá para compartilhar o link). */
   function definir(novos: Record<string, string | null>, voltarPagina1 = true) {
@@ -325,19 +295,17 @@ export function ListaChamados() {
     refetchInterval: 30_000,
   });
   const lista = useQuery({
-    queryKey: ["chamados", "lista", usarVisao ? { visao: visaoId } : filtrosAtuais, pagina],
+    queryKey: ["chamados", "lista", aba, buscaUrl, filtros, tagsFiltro, pagina],
     queryFn: () =>
       api<PaginaChamados>("/chamados", {
-        params: usarVisao
-          ? { visao: visaoId, pagina, tamanho: TAMANHO }
-          : {
-              aba,
-              pagina,
-              tamanho: TAMANHO,
-              busca: buscaUrl,
-              ...filtros,
-              tag_id: tagsFiltro,
-            },
+        params: {
+          aba,
+          pagina,
+          tamanho: TAMANHO,
+          busca: buscaUrl,
+          ...filtros,
+          tag_id: tagsFiltro,
+        },
       }),
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
@@ -366,13 +334,6 @@ export function ListaChamados() {
         ehOperador
           ? "Clique num chamado para atender. Os filtros ficam no endereço da página."
           : "Acompanhe seus pedidos e responda ao atendimento."
-      }
-      acoes={
-        <VisoesSalvas
-          visaoId={visaoId}
-          filtrosAtuais={filtrosAtuais}
-          aoAbrir={abrirVisao}
-        />
       }
     >
       <Bloco>
@@ -571,7 +532,7 @@ export function ListaChamados() {
                   )}
                 </motion.span>
                 <p className="font-medium">
-                  {temFiltro || usarVisao
+                  {temFiltro
                     ? "Nenhum chamado com esses filtros"
                     : MENSAGEM_VAZIA[aba]}
                 </p>

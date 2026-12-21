@@ -115,7 +115,14 @@ export function App() {
           </Route>
           <Route path="chamados/:id" element={<TelaChamado />} />
           <Route path="aprovacoes" element={<Aprovacoes />} />
-          <Route path="tokens" element={<TokensApi />} />
+          <Route
+            path="tokens"
+            element={
+              <SoAdmin>
+                <TokensApi />
+              </SoAdmin>
+            }
+          />
 
           {/* Administração */}
           {Object.entries(TELAS_ADMIN).map(([r, Tela]) => (

@@ -36,9 +36,6 @@ export const APROVACOES: ItemMenu = {
 
 const DASHBOARD: ItemMenu = { rotulo: "Dashboard", caminho: "/dashboard", icone: IconLayoutDashboard };
 
-/** Tokens de API pessoais: todo perfil tem os seus. */
-const TOKENS: ItemMenu = { rotulo: "Tokens de API", caminho: "/tokens", icone: IconKey };
-
 const INICIO: ItemMenu = { rotulo: "Início", caminho: "/", icone: IconHome };
 
 const CHAMADOS: ItemMenu = {
@@ -80,11 +77,12 @@ const ADMINISTRACAO: ItemMenu = {
     { rotulo: "Acessos", caminho: "/acessos", icone: IconShieldLock },
     { rotulo: "Auditoria", caminho: "/admin/auditoria", icone: IconHistory },
     { rotulo: "Tarefas agendadas", caminho: "/admin/tarefas-agendadas", icone: IconAlarm },
+    { rotulo: "Tokens de API", caminho: "/tokens", icone: IconKey },
     { rotulo: "Webhooks", caminho: "/admin/webhooks", icone: IconWebhook },
   ],
 };
 
-export const MENU_OPERADOR: ItemMenu[] = [INICIO, DASHBOARD, CHAMADOS, APROVACOES, CADASTROS, TOKENS];
+export const MENU_OPERADOR: ItemMenu[] = [INICIO, DASHBOARD, CHAMADOS, APROVACOES, CADASTROS];
 
 export const MENU_ADMIN: ItemMenu[] = [
   INICIO,
@@ -93,12 +91,10 @@ export const MENU_ADMIN: ItemMenu[] = [
   APROVACOES,
   CADASTROS,
   ADMINISTRACAO,
-  TOKENS,
 ];
 
 export const MENU_SOLICITANTE: ItemMenu[] = [
   INICIO,
   { rotulo: "Meus chamados", caminho: "/chamados", icone: IconList },
   APROVACOES,
-  TOKENS,
 ];

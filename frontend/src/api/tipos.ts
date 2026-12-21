@@ -381,28 +381,6 @@ export interface Tag extends TagRef {
   ativo: boolean;
 }
 
-/* ---------- Visões salvas ---------- */
-
-/** Os filtros de GET /chamados (sem paginação): o que uma visão guarda. */
-export interface FiltrosLista {
-  aba?: Aba | null;
-  status_id?: number | null;
-  grupo_id?: number | null;
-  operador_id?: number | null;
-  solicitante_id?: number | null;
-  prioridade_id?: number | null;
-  tag_id?: number[] | null;
-  busca?: string | null;
-}
-
-export interface VisaoSalva {
-  id: number;
-  nome: string;
-  compartilhada: boolean;
-  filtros: FiltrosLista;
-  criado_em: string;
-}
-
 /* ---------- Tokens de API ---------- */
 
 export interface TokenApi {

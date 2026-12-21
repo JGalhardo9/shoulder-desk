@@ -887,25 +887,24 @@ function EscolherCampos({
         </ol>
       )}
       {disponiveis.length > 0 && (
-        <label className="flex items-center gap-2 text-xs text-suave">
-          <IconPlus size={14} />
-          <select
+        <div className="flex items-center gap-2 text-xs text-suave">
+          <IconPlus size={14} aria-hidden />
+          <Selecao
+            compacto
+            className="flex-1"
+            aria-label="Adicionar campo extra"
+            vazio="Adicionar campo extra…"
             value=""
             onChange={(e) =>
               e.currentTarget.value &&
               mudar([...ids, Number(e.currentTarget.value)])
             }
-            className="h-8 flex-1 cursor-pointer rounded-lg border border-borda bg-superficie px-2 text-xs text-texto outline-none focus:border-marca-500/70"
-            aria-label="Adicionar campo extra"
-          >
-            <option value="">Adicionar campo extra…</option>
-            {disponiveis.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome} ({NOME_TIPO[c.tipo]})
-              </option>
-            ))}
-          </select>
-        </label>
+            opcoes={disponiveis.map((c) => ({
+              valor: c.id,
+              rotulo: `${c.nome} (${NOME_TIPO[c.tipo]})`,
+            }))}
+          />
+        </div>
       )}
     </div>
   );

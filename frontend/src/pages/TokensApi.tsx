@@ -17,7 +17,7 @@ import { useAvisos } from "@/ui/Avisos";
 import { Botao, BotaoIcone } from "@/ui/Botao";
 import { Campo } from "@/ui/Campo";
 import { cn } from "@/ui/cn";
-import { Selo } from "@/ui/Controles";
+import { Fichas, Selo } from "@/ui/Controles";
 import { formatarDataHora, tempoRelativo } from "@/ui/formato";
 import { Modal } from "@/ui/Modal";
 import { DURACAO, EASE_SAIDA } from "@/ui/movimento";
@@ -96,7 +96,6 @@ export function TokensApi() {
     if (!criar.isPending) criar.mutate();
   }
 
-  const alternar = (e: string) => setEscopos((l) => (l.includes(e) ? l.filter((x) => x !== e) : [...l, e]));
   const lista = tokens.data ?? [];
   const valido = nome.trim().length > 0 && escopos.length > 0;
 
@@ -208,24 +207,13 @@ export function TokensApi() {
             <legend className="mb-2 text-xs font-medium text-suave">
               O que o token pode fazer <span className="text-marca-400">*</span>
             </legend>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {(permitidos.data ?? []).map((e) => (
-                <label
-                  key={e}
-                  className={cn(
-                    "flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm transition-colors",
-                    escopos.includes(e) ? "border-marca-500/70 bg-marca-500/8" : "border-borda hover:border-borda-forte",
-                  )}
-                >
-                  <input type="checkbox" checked={escopos.includes(e)} onChange={() => alternar(e)} className="accent-marca-500" />
-                  <span>
-                    <span className="block">{NOME_ESCOPO[e] ?? e}</span>
-                    <span className="block font-mono text-[11px] text-suave">{e}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            {escopos.length === 0 && <p className="mt-2 text-xs text-rose-500">Escolha ao menos um escopo.</p>}
+            <Fichas
+              rotulo="O que o token pode fazer"
+              marcados={escopos}
+              aoMudar={setEscopos}
+              opcoes={(permitidos.data ?? []).map((e) => ({ valor: e, rotulo: NOME_ESCOPO[e] ?? e, dica: e }))}
+            />
+            {escopos.length === 0 && <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">Escolha ao menos um escopo.</p>}
           </fieldset>
           <ErroFormulario mensagem={criar.error?.message} />
           <div className="flex justify-end gap-2">
