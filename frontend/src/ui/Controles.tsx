@@ -121,3 +121,47 @@ export function Selo({
     </span>
   );
 }
+
+/**
+ * Escolha de várias opções em fichas (o mesmo visual das equipes em Acessos).
+ * Cada ficha é um botão com aria-pressed: funciona no teclado e no leitor de tela.
+ */
+export function Fichas<T extends string | number>({
+  opcoes,
+  marcados,
+  aoMudar,
+  rotulo,
+}: {
+  opcoes: { valor: T; rotulo: string; dica?: string }[];
+  marcados: T[];
+  aoMudar: (valores: T[]) => void;
+  rotulo: string;
+}) {
+  return (
+    <div role="group" aria-label={rotulo} className="flex flex-wrap gap-2">
+      {opcoes.map((o) => {
+        const marcado = marcados.includes(o.valor);
+        return (
+          <motion.button
+            key={o.valor}
+            type="button"
+            aria-pressed={marcado}
+            title={o.dica}
+            whileTap={{ scale: 0.94 }}
+            transition={MOLA_VIVA}
+            onClick={() => aoMudar(marcado ? marcados.filter((v) => v !== o.valor) : [...marcados, o.valor])}
+            className={cn(
+              "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+              marcado
+                ? "border-marca-500/70 bg-marca-500/12 text-marca-600 dark:text-marca-300"
+                : "border-borda text-suave hover:border-borda-forte hover:text-texto",
+            )}
+          >
+            {marcado ? "✓ " : ""}
+            {o.rotulo}
+          </motion.button>
+        );
+      })}
+    </div>
+  );
+}

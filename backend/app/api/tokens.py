@@ -1,4 +1,4 @@
-"""Tokens de API pessoais: cada pessoa cria, vê e revoga os seus. Não funciona com token de API
+"""Tokens de API pessoais, só para administrador: cada admin cria, vê e revoga os seus. Não funciona com token de API
 (um token não cria outro token)."""
 
 from datetime import datetime
@@ -10,13 +10,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.comum import Texto
-from app.api.usuario_atual import UsuarioAtual
+from app.api.usuario_atual import AdminAtual, admin_atual
 from app.db import get_db
 from app.models import ApiToken
 from app.models.base import agora_utc
 from app.services import tokens_api
 
-router = APIRouter(prefix="/tokens", tags=["Tokens de API"])
+router = APIRouter(prefix="/tokens", tags=["Tokens de API"], dependencies=[Depends(admin_atual)])
 DB = Annotated[Session, Depends(get_db)]
 
 
@@ -48,24 +48,24 @@ def _out(t: ApiToken) -> dict:
 
 
 @router.get("/escopos", summary="Escopos que o meu perfil pode dar a um token")
-def escopos(usuario: UsuarioAtual) -> list[str]:
+def escopos(usuario: AdminAtual) -> list[str]:
     return [e for e, minimo in tokens_api.ESCOPOS.items() if tokens_api.peso(usuario.perfil) >= tokens_api.peso(minimo)]
 
 
 @router.get("", response_model=list[TokenOut], summary="Meus tokens")
-def listar(db: DB, usuario: UsuarioAtual):
+def listar(db: DB, usuario: AdminAtual):
     return [_out(t) for t in db.scalars(select(ApiToken).where(ApiToken.usuario_id == usuario.id)
                                         .order_by(ApiToken.id.desc()))]
 
 
 @router.post("", response_model=TokenCriado, status_code=status.HTTP_201_CREATED, summary="Criar token")
-def criar(dados: TokenCriar, db: DB, usuario: UsuarioAtual):
+def criar(dados: TokenCriar, db: DB, usuario: AdminAtual):
     t, token = tokens_api.criar(db, usuario, dados.nome, dados.escopos, dados.dias_validade)
     return _out(t) | {"token": token}
 
 
 @router.delete("/{id_}", status_code=status.HTTP_204_NO_CONTENT, summary="Revogar token")
-def revogar(id_: int, db: DB, usuario: UsuarioAtual):
+def revogar(id_: int, db: DB, usuario: AdminAtual):
     t = db.get(ApiToken, id_)
     if t is None or t.usuario_id != usuario.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Token não encontrado.")

@@ -27,7 +27,7 @@ import { useAvisos } from "@/ui/Avisos";
 import { Botao, BotaoIcone } from "@/ui/Botao";
 import { Campo } from "@/ui/Campo";
 import { cn } from "@/ui/cn";
-import { Interruptor, Segmentado, Selo } from "@/ui/Controles";
+import { Fichas, Interruptor, Segmentado, Selo } from "@/ui/Controles";
 import { formatarDataHora, tempoRelativo } from "@/ui/formato";
 import { Modal } from "@/ui/Modal";
 import { DURACAO, EASE_SAIDA } from "@/ui/movimento";
@@ -138,9 +138,6 @@ export function Webhooks() {
     );
   }
 
-  const alternarEvento = (ev: string) =>
-    setForm((f) => ({ ...f, eventos: f.eventos.includes(ev) ? f.eventos.filter((x) => x !== ev) : [...f.eventos, ev] }));
-
   const lista = webhooks.data ?? [];
   const valido = form.nome.trim() && /^https?:\/\/\S+$/i.test(form.url.trim()) && form.eventos.length > 0;
 
@@ -248,23 +245,12 @@ export function Webhooks() {
             {eventos.error ? (
               <ErroFormulario mensagem={eventos.error.message} />
             ) : (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {(eventos.data ?? []).map((ev) => (
-                  <label
-                    key={ev}
-                    className={cn(
-                      "flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm transition-colors",
-                      form.eventos.includes(ev) ? "border-marca-500/70 bg-marca-500/8" : "border-borda hover:border-borda-forte",
-                    )}
-                  >
-                    <input type="checkbox" checked={form.eventos.includes(ev)} onChange={() => alternarEvento(ev)} className="accent-marca-500" />
-                    <span>
-                      <span className="block">{NOME_EVENTO[ev] ?? ev}</span>
-                      <span className="block font-mono text-[11px] text-suave">{ev}</span>
-                    </span>
-                  </label>
-                ))}
-              </div>
+              <Fichas
+                rotulo="Eventos"
+                marcados={form.eventos}
+                aoMudar={(lista) => setForm((f) => ({ ...f, eventos: lista }))}
+                opcoes={(eventos.data ?? []).map((ev) => ({ valor: ev, rotulo: NOME_EVENTO[ev] ?? ev, dica: ev }))}
+              />
             )}
           </fieldset>
           <label className="flex items-center gap-3 text-sm">
