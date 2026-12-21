@@ -29,7 +29,6 @@
       "Bash(git reset --hard*)",
       "Bash(git clean*)",
       "Bash(git stash*)",
-      "Bash(gh pr merge*)",
       "Bash(npx prisma migrate reset*)",
       "Bash(rm -rf *)",
       "Read(./.env)",

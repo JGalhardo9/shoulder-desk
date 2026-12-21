@@ -81,7 +81,7 @@ Observações:
 
 ## Regras importantes
 
-- **Nunca** commit ou push direto na `main`; sempre branch + PR. Nada de force push, `reset --hard`, `stash`, `clean` ou merge de PR sem pedido do usuário.
+- **Nunca** commit ou push direto na `main`; sempre branch + PR. Nada de force push, `reset --hard`, `stash` ou `clean`. O merge do PR é feito pelo agente github depois de validar o PR.
 - **Nunca** ler, exibir ou commitar arquivos `.env` (só `.env.example`). Segredos (Okta, banco, chave da Anthropic) ficam fora do código.
 - **Nunca** usar dados reais em testes: usuários, lojas e chamados fictícios (`@exemplo.com`), banco SQLite em memória.
   Não conectar testes ao SQL Server da empresa nem ao Desk.

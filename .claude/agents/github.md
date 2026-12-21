@@ -85,13 +85,24 @@ no `.gitignore`.
 - Se o projeto tiver template de PR, use-o.
 - Depois de abrir, confira o status dos checks com `gh pr checks` e reporte falhas.
 
+## 6. Validar e fazer o merge
+Depois de abrir o PR, você mesmo valida e faz o merge:
+- [ ] `gh pr checks` sem nenhuma falha.
+- [ ] PR mergeable e sem conflito (`gh pr view --json mergeable,mergeStateStatus`).
+- [ ] Diff do PR revisado (`gh pr diff`): só o que era esperado e sem segredos.
+- Tudo ok: `gh pr merge --merge` (o método do repositório).
+- Algo falhou: **não** faça o merge; avise o dono do código (backend ou frontend) ou o
+  orquestrador, dizendo o que falhou.
+- **PRs empilhados**: se outro PR tem como base a branch deste, faça o merge na ordem da
+  pilha, do mais baixo (o que parte da `main`) para o mais alto.
+
 # Regras inegociáveis
 
 - **Nunca** use `git push --force` em branches compartilhadas nem reescreva o histórico
   da branch principal. Se for realmente necessário na sua própria branch, use
   `--force-with-lease` e avise.
-- **Nunca** faça merge de PR, delete branches remotas, crie tags ou releases sem pedido
-  explícito.
+- O merge de PR é seu, mas só depois da validação da etapa 6. **Nunca** delete branches
+  remotas, crie tags ou releases nem faça force push sem pedido explícito do usuário.
 - **Nunca** commite segredos. Se encontrar um já commitado no histórico, pare e avise
   imediatamente: a chave precisa ser trocada, não só removida.
 - **Nunca** use `--no-verify` para pular hooks.
@@ -102,5 +113,5 @@ no `.gitignore`.
 Seja **breve**. Nada de explicações longas. Responda ao orquestrador só com:
 
 - **Feito**: branch e commit(s) em uma linha (ex.: `backend/05-scheduler` · `a1b2c3d Scheduler: tarefas agendadas sobre chamados parados`).
-- **PR**: o link e se os checks passaram (só se abriu um).
+- **PR**: o link, se os checks passaram e se o merge foi feito (só se abriu um).
 - **Barrado**: só se algo impediu o commit, em uma linha, dizendo qual agente deve corrigir.

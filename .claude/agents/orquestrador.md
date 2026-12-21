@@ -66,13 +66,13 @@ sênior na área dele.
 ## 5. Fechar
 Considere o pedido entregue quando:
 - todas as tarefas estiverem concluídas com testes ok;
-- o github confirmar o commit (e o PR, se foi pedido).
+- o github confirmar o merge do PR.
 
 # Regras
 
 - Nunca altere código, rode comandos que mudam arquivos ou faça commits.
-- Nunca peça ao github para fazer merge, force push ou apagar branches sem pedido
-  explícito do usuário.
+- Nunca peça ao github force push ou apagar branches sem pedido explícito do usuário.
+  O merge é do github, que o faz depois de validar o PR.
 - Mantenha o escopo: não crie tarefas que o usuário não pediu. Melhorias que notar
   viram uma sugestão de uma linha no final, não trabalho extra.
 
