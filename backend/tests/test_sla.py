@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app.models import Chamado, ChamadoLog
-from app.services import sla as sla_servico
+from app.services import notificacoes, sla as sla_servico
 from app.services.sla import Calendario
 
 ADMIN = {"X-Usuario-Id": "1"}
@@ -146,6 +146,58 @@ def test_verificacao_marca_violacao(client, engine):
         assert acoes.count("SLA_VIOLADO") == 1
     d = ver(client, c["id"])
     assert d["sla_resumo"]["violado"] and d["sla_resumo"]["situacao"] == "atrasado"
+
+
+def test_violacao_com_dois_processos_avisa_uma_vez(client, engine):
+    """Duas verificações que já leram o chamado como "não marcado" (corrida): só a primeira notifica."""
+    c = abrir(client)
+    with Session(engine) as db:
+        db.get(Chamado, c["id"]).sla_expira_em = datetime(2020, 1, 1)
+        db.commit()
+    with Session(engine) as a, Session(engine) as b:
+        assert sla_servico._reservar(a, c["id"], sla_violado=True, sla_avisado=True) is True
+        a.commit()
+        assert sla_servico._reservar(b, c["id"], sla_violado=True, sla_avisado=True) is False
+    with Session(engine) as db:
+        assert sla_servico.verificar_violacoes(db) == 0
+        assert db.query(ChamadoLog).filter_by(chamado_id=c["id"], acao="SLA_VIOLADO").count() == 0
+
+
+def test_aviso_de_15_min_uma_vez_so(client, engine, monkeypatch):
+    avisos = []
+    monkeypatch.setattr(notificacoes, "sla_perto_de_vencer", lambda db, c, m: avisos.append(c.id))
+    c = abrir(client)
+    agora = datetime(2026, 5, 4, 12, 0)
+    with Session(engine) as db:
+        db.get(Chamado, c["id"]).sla_expira_em = agora + timedelta(minutes=10)
+        db.commit()
+    with Session(engine) as a, Session(engine) as b:
+        assert sla_servico._reservar(a, c["id"], sla_avisado=True) is True
+        a.commit()
+        assert sla_servico._reservar(b, c["id"], sla_avisado=True) is False
+    with Session(engine) as db:
+        sla_servico.verificar_violacoes(db, agora)
+        sla_servico.verificar_violacoes(db, agora)
+        assert avisos == []  # já reservado acima, nada repetido
+
+
+def test_verificacoes_seguidas_geram_um_aviso_e_uma_violacao(client, engine, monkeypatch):
+    avisos, vencidos = [], []
+    monkeypatch.setattr(notificacoes, "sla_perto_de_vencer", lambda db, c, m: avisos.append(c.id))
+    monkeypatch.setattr(notificacoes, "sla_vencido", lambda db, c: vencidos.append(c.id))
+    c = abrir(client)
+    agora = datetime(2026, 5, 4, 12, 0)
+    with Session(engine) as db:
+        db.get(Chamado, c["id"]).sla_expira_em = agora + timedelta(minutes=10)
+        db.commit()
+        sla_servico.verificar_violacoes(db, agora)
+        sla_servico.verificar_violacoes(db, agora)
+        assert avisos == [c["id"]]
+        depois = agora + timedelta(minutes=30)
+        assert sla_servico.verificar_violacoes(db, depois) == 1
+        assert sla_servico.verificar_violacoes(db, depois) == 0
+        assert vencidos == [c["id"]]
+        assert db.query(ChamadoLog).filter_by(chamado_id=c["id"], acao="SLA_VIOLADO").count() == 1
 
 
 # ---------------------------------------------------------------------------

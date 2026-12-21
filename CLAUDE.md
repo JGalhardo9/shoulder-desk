@@ -22,7 +22,8 @@ notificações e tempo real. Referências: `README.md` (como rodar), `PLANO.md` 
 cd backend
 uv sync
 uv run uvicorn app.main:app --reload --port 8010
-uv run pytest            # conferido: 285 testes passam (~25 s), banco SQLite em memória
+uv run pytest            # conferido: 373 testes passam (~35 s), banco SQLite em memória
+uv run python -m app.worker   # SLA, tarefas agendadas e webhooks fora da API (Ctrl+C encerra)
 
 # Frontend (porta 5180 fixa; /api é repassado para 127.0.0.1:8010)
 cd frontend
@@ -46,6 +47,14 @@ npx playwright show-report               # relatório HTML (e trace só dos test
 
 O login nos testes é o modo dev (usuários do seed: Admin, Operador, Loja Teste 01), sem Okta.
 `vite.config.ts` aceita `VITE_PORTA` e `VITE_API_ALVO` (padrão 5180 e 8010) só para isso.
+
+**Segundo plano e produção.** Os loops de SLA/tarefas (60 s) e webhooks (10 s) rodam na própria API por padrão
+(`JOBS_NA_API=true`, bom para o dev). Em produção: API com `JOBS_NA_API=false` e **1 worker do uvicorn** (os avisos em
+tempo real/SSE ficam em memória do processo), mais `uv run python -m app.worker` como serviço do Windows (NSSM) ou
+tarefa do Agendador de Tarefas ("ao iniciar", reiniciar em falha). Suba um worker só. A marcação de SLA é atômica,
+então um processo a mais não duplica avisos, mas webhooks e tarefas agendadas não têm essa trava.
+Logs: console + arquivo rotativo em `LOG_DIR` (padrão `backend/logs/`, fora do git): `api.log` e `worker.log`;
+cada requisição tem um id (cabeçalho `X-Request-ID`, aceito do cliente se for válido) em todas as linhas dela.
 
 Para recomeçar o banco de dev, apague `backend/shoulderdesk_dev.db` (a API recria e carrega o seed ao subir).
 
