@@ -32,7 +32,6 @@ from app.schemas.chamados import (
     ComentarioOut,
     Contadores,
     Desagendar,
-    FiltrosLista,
     InteracaoCriar,
     InteracaoOut,
     MinhaAprovacao,
@@ -42,7 +41,6 @@ from app.schemas.chamados import (
 )
 from app.services import aprovacoes as fluxo_aprovacao
 from app.services import chamados as regras
-from app.services import visoes
 from app.services import sla as sla_servico
 from app.services.chamados import ENCERRADOS, RegraViolada, garantir_acesso
 
@@ -86,18 +84,10 @@ def listar(
     prioridade_id: int | None = None,
     tag_id: list[int] | None = Query(None, description="Só operadores. Repetido = o chamado precisa ter todas"),
     busca: str | None = Query(None, description="Código, assunto ou nome do solicitante"),
-    visao: int | None = Query(None, description="Id de uma visão salva: seus filtros valem, e os parâmetros acima, se enviados, os substituem"),
     pagina: int = Query(1, ge=1),
     tamanho: int = Query(30, ge=1, le=100),
 ):
-    enviados = {"aba": aba, "status_id": status_id, "grupo_id": grupo_id, "operador_id": operador_id,
-                "solicitante_id": solicitante_id, "prioridade_id": prioridade_id,
-                "tag_id": tag_id or None, "busca": busca if busca and busca.strip() else None}
-    base = visoes.filtros_da_visao(db, usuario, visao) if visao is not None else {}
-    f = FiltrosLista.model_validate({**base, **{k: v for k, v in enviados.items() if v is not None}})
-    aba = f.aba or Aba.EM_ABERTO
-    status_id, grupo_id, operador_id = f.status_id, f.grupo_id, f.operador_id
-    solicitante_id, prioridade_id, tag_id, busca = f.solicitante_id, f.prioridade_id, f.tag_id, f.busca
+    aba = aba or Aba.EM_ABERTO
     filtros = _visiveis(usuario) + _filtro_aba(aba, usuario)
     for coluna, valor in [(Chamado.status_id, status_id), (Chamado.grupo_id, grupo_id),
                           (Chamado.operador_id, operador_id), (Chamado.solicitante_id, solicitante_id),

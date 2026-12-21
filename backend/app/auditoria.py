@@ -61,7 +61,6 @@ from app.models import (
     TipoOcorrencia,
     Unidade,
     Usuario,
-    VisaoSalva,
     Webhook,
 )
 
@@ -99,7 +98,6 @@ REGRAS: dict[type, Regra] = {
     Usuario: _r("ACESSOS", colecoes=("grupos",)),
     ApiToken: _r("ACESSOS", ignorar=("ultimo_uso_em",)),
     Webhook: _r("ACESSOS"),
-    VisaoSalva: _r("CADASTROS", quando=lambda v: v.usuario_id is None),  # só as compartilhadas; a pessoal é do dono
     TarefaAgendada: _r("ACESSOS", ignorar=("proxima_execucao_em", "ultima_execucao_em", "ultima_quantidade",
                                            "ultimo_erro", "executando_ate")),
 }

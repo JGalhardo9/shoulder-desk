@@ -32,3 +32,6 @@ Thumbs.db
 
 # Frontend
 *.tsbuildinfo
+
+# Worktrees do Claude
+.claude/worktrees/

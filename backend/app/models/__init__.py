@@ -28,7 +28,6 @@ from app.models.chamados import (
     Notificacao,
     SugestaoIa,
     Tag,
-    VisaoSalva,
     TarefaAgendada,
     TarefaAplicada,
 )
@@ -66,5 +65,5 @@ __all__ = [
     "Canal", "Catalogo", "Categoria", "Causa", "Chamado", "ChamadoLog", "ChamadoSequencia", "Comentario",
     "ComentarioMencao", "DecisaoAprovacao", "Expediente", "Feriado", "FormaAtendimento", "FrasePronta", "Grupo", "GrupoOperador", "Setor",
     "Interacao", "MatrizPrioridade", "Notificacao", "Nivel", "Perfil", "Prioridade", "SituacaoStatus", "Sla", "Status",
-    "SubCategoria", "Tag", "ChamadoTag", "TarefaAgendada", "TarefaAplicada", "Terceiro", "Tipo", "TipoOcorrencia", "Unidade", "Usuario", "VisaoSalva", "Webhook", "WebhookEntrega",
+    "SubCategoria", "Tag", "ChamadoTag", "TarefaAgendada", "TarefaAplicada", "Terceiro", "Tipo", "TipoOcorrencia", "Unidade", "Usuario", "Webhook", "WebhookEntrega",
 ]
