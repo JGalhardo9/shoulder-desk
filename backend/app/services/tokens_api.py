@@ -87,7 +87,7 @@ def escopo_exigido(metodo: str, caminho: str) -> str | None:
     if len(partes) < 2 or partes[0] != "api":
         return None
     area = AREAS.get(partes[1])
-    if area is None:
+    if area is None or "sugestao-ia" in partes:  # a IA custa dinheiro: só quem está logado a aciona, não um token
         return None
     return f"{area}:{'ler' if metodo in ('GET', 'HEAD', 'OPTIONS') else 'escrever'}"
 

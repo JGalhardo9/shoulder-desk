@@ -26,7 +26,20 @@ def _url_valida(url: str) -> str:
     p = urlsplit(url.strip())
     if p.scheme not in ("http", "https") or not p.hostname or p.username or p.password:
         raise ValueError("Informe uma URL http(s) sem usuário e senha.")
+    try:
+        servico.resolver_destino(url.strip())
+    except servico.DestinoProibido as e:
+        raise ValueError(str(e)) from None
     return url.strip()
+
+
+def _segredo_cifrado() -> tuple[str, str]:
+    """(segredo novo em texto, o mesmo cifrado). Sem a chave do servidor, recusa: nunca grava em texto puro."""
+    segredo = servico.novo_segredo()
+    try:
+        return segredo, servico.cifrar(segredo)
+    except servico.ErroConfiguracao as e:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e)) from None
 
 
 def _eventos_validos(eventos: list[str]) -> list[str]:
@@ -100,11 +113,12 @@ def listar(db: DB):
 
 @router.post("", response_model=WebhookCriado, status_code=status.HTTP_201_CREATED, summary="Criar webhook")
 def criar(dados: WebhookCriar, db: DB, admin: AdminAtual):
+    segredo, cifrado = _segredo_cifrado()
     w = Webhook(nome=dados.nome, url=dados.url, eventos=",".join(dados.eventos), ativo=dados.ativo,
-                segredo=servico.novo_segredo(), criado_por_id=admin.id)
+                segredo=cifrado, criado_por_id=admin.id)
     db.add(w)
     salvar(db, w)
-    return _out(w) | {"segredo": w.segredo}
+    return _out(w) | {"segredo": segredo}
 
 
 @router.get("/{id_}", response_model=WebhookOut, summary="Ver webhook")
@@ -124,9 +138,9 @@ def alterar(id_: int, dados: WebhookAlterar, db: DB):
 @router.post("/{id_}/segredo", response_model=WebhookCriado, summary="Trocar o segredo da assinatura")
 def trocar_segredo(id_: int, db: DB):
     w = obter_ou_404(db, Webhook, id_, "Webhook")
-    w.segredo = servico.novo_segredo()
+    segredo, w.segredo = _segredo_cifrado()
     salvar(db, w)
-    return _out(w) | {"segredo": w.segredo}
+    return _out(w) | {"segredo": segredo}
 
 
 @router.delete("/{id_}", status_code=status.HTTP_204_NO_CONTENT, summary="Apagar webhook e o registro de envios")
@@ -145,7 +159,7 @@ def testar(id_: int, db: DB):
     e = WebhookEntrega(webhook_id=w.id, evento="webhook.teste", payload=corpo, proxima_tentativa_em=agora_utc())
     db.add(e)
     salvar(db, e)
-    servico.entregar_pendentes(db)  # já tenta agora; o resultado fica no registro
+    servico.entregar_uma(db, e)  # tenta agora, só esta; o resultado fica no registro
     db.refresh(e)
     return e
 
@@ -166,6 +180,6 @@ def reenviar(entrega_id: int, db: DB):
     if e is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entrega não encontrada.")
     servico.reenfileirar(db, e)
-    servico.entregar_pendentes(db)
+    servico.entregar_uma(db, e)
     db.refresh(e)
     return e

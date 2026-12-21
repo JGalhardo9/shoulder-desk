@@ -127,3 +127,22 @@ def test_so_o_dono_revoga_e_ve(client):
     t = criar(client, headers=OPERADOR)
     assert client.delete(f"/api/tokens/{t['id']}", headers=LOJA).status_code == 404
     assert client.get("/api/tokens", headers=LOJA).json() == []
+
+
+def test_token_nao_aciona_a_ia(client, monkeypatch):
+    from app.services import ia_sugestao
+
+    def proibido(*a, **k):
+        raise AssertionError("a IA não pode ser chamada por token de API")
+
+    monkeypatch.setattr(ia_sugestao, "gerar_sugestao", proibido)
+    t = criar(client, headers=OPERADOR, escopos=("chamados:escrever",))
+    # criar e alterar chamado pelo token não dispara a IA
+    r = client.post("/api/chamados", json={"auto_categoria_id": 2, "descricao": "via token"}, headers=com(t))
+    assert r.status_code == 201, r.text
+    cid = r.json()["id"]
+    assert client.post(f"/api/chamados/{cid}/comentarios", json={"texto": "oi"}, headers=com(t)).status_code in (200, 201)
+    # e o pedido explícito de sugestão é recusado para token (a mesma pessoa, logada, consegue pedir)
+    assert client.post(f"/api/chamados/{cid}/sugestao-ia", headers=com(t)).status_code == 403
+    assert client.get(f"/api/chamados/{cid}/sugestao-ia", headers=com(t)).status_code == 403
+    assert client.get(f"/api/chamados/{cid}/sugestao-ia", headers=OPERADOR).status_code == 200
