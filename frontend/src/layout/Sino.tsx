@@ -4,11 +4,13 @@
  */
 import {
   IconAlarm,
+  IconAlertTriangle,
   IconChecklist,
   IconArrowsExchange,
   IconAt,
   IconBell,
   IconChecks,
+  IconClockHour4,
   IconTrash,
   IconX,
   IconLock,
@@ -43,6 +45,11 @@ const ICONE: Record<TipoNotificacao, { Icone: Icon; tom: string }> = {
   ASSUMIDO: { Icone: IconUserCheck, tom: "bg-emerald-500/12 text-emerald-500" },
   MENCAO: { Icone: IconAt, tom: "bg-fuchsia-500/12 text-fuchsia-500" },
   SLA_VIOLADO: { Icone: IconAlarm, tom: "bg-red-500/12 text-red-500" },
+  SLA_AVISO: {
+    Icone: IconAlertTriangle,
+    tom: "bg-amber-500/12 text-amber-600 dark:text-amber-400",
+  },
+  LEMBRETE: { Icone: IconClockHour4, tom: "bg-sky-500/12 text-sky-500" },
   APROVACAO: { Icone: IconChecklist, tom: "bg-amber-500/12 text-amber-600" },
 };
 

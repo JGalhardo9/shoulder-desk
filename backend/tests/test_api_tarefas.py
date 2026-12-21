@@ -193,3 +193,24 @@ def test_fechar_e_historico_gravam_juntos(client, engine, monkeypatch):
     monkeypatch.undo()
     assert client.post(f"/api/tarefas-agendadas/{t['id']}/executar", headers=ADMIN).json()["tratados"] == 1
     assert _status_do_chamado(client, c) == "Resolvido"
+
+
+def test_sessao_quebrada_nao_deixa_a_reserva_presa(client, engine, monkeypatch):
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    from app.models import TarefaAplicada
+
+    abrir_em_espera(client, engine)
+    t = tarefa(client)
+
+    def quebra(db, tarefa_, agora):
+        db.add(TarefaAplicada(tarefa_id=None, chamado_id=None))  # viola NOT NULL: a sessão pede rollback
+        db.flush()
+
+    monkeypatch.setattr(servico, "_candidatos", quebra)
+    with Session(engine) as db:
+        with pytest.raises(IntegrityError):
+            servico.executar(db, t["id"])
+    with Session(engine) as db:
+        assert db.get(TarefaAgendada, t["id"]).executando_ate is None  # liberou na hora
